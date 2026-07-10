@@ -1,0 +1,20 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+docker-compose.override.yml
+
+# data dumps - keep the repo light, data lives in the DB/volumes
+*.csv
+*.parquet
+data/raw/
+data/processed/
