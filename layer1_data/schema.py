@@ -12,6 +12,7 @@ capstone report Section 5 (Layer 1).
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Optional
 
 
 class DataGranularity(str, Enum):
@@ -59,6 +60,10 @@ class Tick:
     bid: float
     ask: float
     source: str = "unknown"
+    open_val: Optional[float] = None
+    high_val: Optional[float] = None
+    low_val: Optional[float] = None
+    close_val: Optional[float] = None
 
 
 def detect_gaps(ticks: list[Tick], max_gap_seconds: float = 5.0) -> list[tuple[Tick, Tick, float]]:

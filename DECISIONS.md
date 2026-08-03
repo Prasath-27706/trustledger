@@ -6,6 +6,10 @@ methodology section at the same time.
 
 ---
 
+### 2026-07-10 — PostgreSQL persistence for Layer 0 Idempotent Order Gateway
+Implemented SQL-based transaction boundaries and raw SQL migrations instead of an in-memory dictionary or SQLAlchemy's `create_all()` logic. By utilizing an async connection engine and explicitly committing the `pending` order state to disk *before* attempting the injected execution callback (`send_fn`), we guarantee that any hardware/power failures or broker API connection timeouts will preserve the exact order request state. Furthermore, choosing raw SQL migrations (`migrations/0001_create_pending_orders.sql`) avoids the unnecessary overhead of Alembic setup while ensuring schema tracking.
+Reference: FR-13, NFR-1, NFR-2.
+
 ### 2026-07-10 — Decoupling Layer 1 Ingestion from Layer 5 Broker metadata
 We established an explicit, self-contained instrument metadata lookup table within Layer 1's Dukascopy provider. Coupling the data decompression logic (specifically the point multipliers) to Layer 5 Account/Broker schemas would violate strict modular boundaries (e.g. NFR-6). Since the historical data provider's representation format is independent of what any future execution broker defines for its trading symbols, Layer 1 must manage its own normalization logic to transform raw historical feeds into standardized `Tick` values. This ensures data integrity validation (FR-1) can run in backtests without requiring an active Layer 5 Broker connection or schema.
 Reference: FR-1.

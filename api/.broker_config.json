@@ -1,0 +1,8 @@
+{
+  "connected_broker": "MT5",
+  "broker_credentials": {
+    "account": "12345",
+    "password": "pwd",
+    "server": "srv"
+  }
+}

@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apex TradingView Terminal — Professional Multi-Asset Workspace</title>
+    <meta name="description" content="Professional TradingView Desktop Trading Platform with dynamic broker asset sync, Depth of Market, backtesting suite, and patent allowance inspectors.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css?v=20260726_12">
+</head>
+<body class="tv-theme">
+    <!-- Top TradingView Navigation Header -->
+    <header class="app-header tv-header">
+        <div class="header-left">
+            <div class="logo-mark">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 17L12 22L22 17" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 12L12 17L22 12" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            
+            <!-- Asset Search Dropdown -->
+            <div class="symbol-search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="symbol-input" value="EURUSD" readonly class="symbol-search-input" />
+                <select id="symbol-dropdown" class="symbol-select-dropdown" onchange="onSymbolSelectChange()">
+                    <optgroup label="Forex Currencies">
+                        <option value="EURUSD" selected>EUR/USD</option>
+                        <option value="GBPUSD">GBP/USD</option>
+                        <option value="USDJPY">USD/JPY</option>
+                        <option value="AUDUSD">AUD/USD</option>
+                        <option value="USDCAD">USD/CAD</option>
+                    </optgroup>
+                    <optgroup label="Commodities & Metals">
+                        <option value="XAUUSD">XAU/USD (Gold)</option>
+                        <option value="XAGUSD">XAG/USD (Silver)</option>
+                        <option value="WTI">US Crude Oil</option>
+                    </optgroup>
+                    <optgroup label="Stock Indices">
+                        <option value="US30">US Wall Street 30</option>
+                        <option value="SPX500">S&P 500</option>
+                        <option value="NAS100">Nasdaq 100</option>
+                    </optgroup>
+                </select>
+            </div>
+
+            <!-- Timeframe Selector -->
+            <div class="header-divider"></div>
+            <div class="tv-control-group">
+                <button class="tv-tf-btn active" onclick="switchTimeframe('1m')">1m</button>
+                <button class="tv-tf-btn" onclick="switchTimeframe('5m')">5m</button>
+                <button class="tv-tf-btn" onclick="switchTimeframe('15m')">15m</button>
+                <button class="tv-tf-btn" onclick="switchTimeframe('1H')">1H</button>
+                <button class="tv-tf-btn" onclick="switchTimeframe('4H')">4H</button>
+                <button class="tv-tf-btn" onclick="switchTimeframe('D')">D</button>
+            </div>
+
+            <!-- Chart Style Selector -->
+            <div class="header-divider"></div>
+            <div class="tv-control-group">
+                <button class="tv-type-btn active" id="btn-type-candles" title="Japanese Candlesticks" onclick="switchChartType('candles')">🕯️</button>
+                <button class="tv-type-btn" id="btn-type-footprint" title="Order Flow Footprint" onclick="switchChartType('footprint')">📊</button>
+                <button class="tv-type-btn" id="btn-type-line" title="Line Chart" onclick="switchChartType('line')">📈</button>
+            </div>
+
+            <div class="header-divider"></div>
+            <button class="tv-hdr-btn" onclick="toggleIndicators()"><span class="btn-icon">fx</span> Indicators</button>
+            <button class="tv-hdr-btn" onclick="triggerReplayStep()"><span class="btn-icon">◀◀</span> Replay</button>
+            <div class="header-divider"></div>
+            <div class="layout-mode-group" id="layout-mode-group"></div>
+        </div>
+
+        <div class="header-right">
+            <!-- Account Summary Status -->
+            <div class="tv-account-chip">
+                <span class="chip-dot"></span>
+                <span class="chip-label" id="terminal-account-id">acc_1</span>
+                <span class="chip-val highlight-green" id="terminal-equity">$10,000.00</span>
+            </div>
+
+            <!-- Patent Mode Toggle -->
+            <div class="patent-toggle-wrapper" title="Toggle Patent Inspection Panels">
+                <label for="patent-mode-checkbox" class="patent-toggle-lbl">Patent Mode</label>
+                <input type="checkbox" id="patent-mode-checkbox" class="toggle-switch-checkbox" onchange="togglePatentMode(this)" />
+            </div>
+
+            <button class="btn btn-primary btn-sm" onclick="openOrderModal()">⚡ Quick Trade</button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Layout -->
+    <main class="tv-workspace">
+        <!-- 1. Left Drawing Sidebar -->
+        <aside class="tv-left-toolbar">
+            <button class="toolbar-btn active" title="Cursor Crosshairs" id="tool-cursor">┼</button>
+            <button class="toolbar-btn" title="Trend Line" id="tool-trendline">╱</button>
+            <button class="toolbar-btn" title="Horizontal Line" id="tool-horizline">─</button>
+            <button class="toolbar-btn" title="Fibonacci Retracement" id="tool-fib">☰</button>
+            <button class="toolbar-btn" title="Volume Profile Brush" id="tool-brush">🎨</button>
+            <div class="toolbar-divider"></div>
+            <button class="toolbar-btn" title="Zoom In" id="tool-zoomin">➕</button>
+            <button class="toolbar-btn" title="Zoom Out" id="tool-zoomout">➖</button>
+            <div class="toolbar-divider"></div>
+            <button class="toolbar-btn btn-trash" title="Clear Drawings" id="tool-clear">🗑️</button>
+        </aside>
+
+        <!-- 2. Workspace Tab Bar -->
+        <div class="workspace-tab-bar" id="workspace-tab-bar"></div>
+
+        <!-- 3. Central Chart Viewport -->
+        <section class="tv-chart-section">
+            <div class="chart-container-large" id="chart-layout-container">
+                <!-- Top-Left Quick Buy/Sell Corner Overlay -->
+                <div class="chart-quick-trade-overlay" id="chart-quick-trade-overlay">
+                    <button class="quick-btn sell-btn" id="quick-sell-btn" onclick="submitQuickOrder('SELL')">
+                        <span class="btn-price" id="quick-sell-price">1.0849</span>
+                        <span class="btn-lbl">SELL</span>
+                    </button>
+                    <div class="quick-lot-input-box">
+                        <input type="number" id="quick-lot-input" value="0.10" step="0.01" min="0.01" />
+                    </div>
+                    <button class="quick-btn buy-btn" id="quick-buy-btn" onclick="submitQuickOrder('BUY')">
+                        <span class="btn-price" id="quick-buy-price">1.0851</span>
+                        <span class="btn-lbl">BUY</span>
+                    </button>
+                </div>
+
+                <!-- Main Canvas Element (fallback for initial load before workspace engine takes over) -->
+                <canvas id="terminal-candlestick-chart"></canvas>
+            </div>
+
+            <!-- Bottom Timeframe Range Bar & Live Clock Footer -->
+            <footer class="tv-range-bar">
+                <div class="range-btn-group">
+                    <button class="range-btn active" onclick="setChartRange('1D')">1D</button>
+                    <button class="range-btn" onclick="setChartRange('5D')">5D</button>
+                    <button class="range-btn" onclick="setChartRange('1M')">1M</button>
+                    <button class="range-btn" onclick="setChartRange('3M')">3M</button>
+                    <button class="range-btn" onclick="setChartRange('6M')">6M</button>
+                    <button class="range-btn" onclick="setChartRange('YTD')">YTD</button>
+                    <button class="range-btn" onclick="setChartRange('1Y')">1Y</button>
+                    <button class="range-btn" onclick="setChartRange('ALL')">ALL</button>
+                </div>
+                <div class="tv-clock-display" id="tv-live-clock">07:21:05 UTC</div>
+            </footer>
+        </section>
+
+        <!-- 3. Right Side Panel Container -->
+        <aside class="tv-right-panel" id="tv-right-panel">
+            <!-- TAB 1: Watchlist & Instrument Details -->
+            <div class="panel-tab-content active" id="tab-content-watchlist">
+                <div class="panel-header-sm">
+                    <span class="panel-title">Watchlist</span>
+                    <button class="icon-btn-sm" title="Add Symbol" onclick="openSymbolSearch()">＋</button>
+                </div>
+
+                <!-- Categorized Quotes List -->
+                <div class="watchlist-scroll-container">
+                    <!-- INDICES -->
+                    <div class="watchlist-section-header">INDICES</div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('SPX500')">
+                        <div class="wl-col-symbol"><span class="wl-badge badge-idx">500</span> SPX</div>
+                        <div class="wl-col-last">7,411.98</div>
+                        <div class="wl-col-chg pos">+3.68</div>
+                        <div class="wl-col-pct pos">+0.05%</div>
+                    </div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('NAS100')">
+                        <div class="wl-col-symbol"><span class="wl-badge badge-idx">100</span> NDQ</div>
+                        <div class="wl-col-last">28,128.34</div>
+                        <div class="wl-col-chg neg">-326.47</div>
+                        <div class="wl-col-pct neg">-1.15%</div>
+                    </div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('US30')">
+                        <div class="wl-col-symbol"><span class="wl-badge badge-idx">30</span> DJI</div>
+                        <div class="wl-col-last">51,952.20</div>
+                        <div class="wl-col-chg pos">+235.04</div>
+                        <div class="wl-col-pct pos">+0.45%</div>
+                    </div>
+
+                    <!-- FOREX -->
+                    <div class="watchlist-section-header">FOREX</div>
+                    <div class="watchlist-row active" onclick="selectWatchlistItem('EURUSD')">
+                        <div class="wl-col-symbol"><span class="wl-flag">🇪🇺</span> EURUSD</div>
+                        <div class="wl-col-last" id="wl-price-eurusd">1.08504</div>
+                        <div class="wl-col-chg neg">-0.00040</div>
+                        <div class="wl-col-pct neg">-0.04%</div>
+                    </div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('GBPUSD')">
+                        <div class="wl-col-symbol"><span class="wl-flag">🇬🇧</span> GBPUSD</div>
+                        <div class="wl-col-last" id="wl-price-gbpusd">1.28502</div>
+                        <div class="wl-col-chg pos">+0.00120</div>
+                        <div class="wl-col-pct pos">+0.09%</div>
+                    </div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('USDJPY')">
+                        <div class="wl-col-symbol"><span class="wl-flag">🇯🇵</span> USDJPY</div>
+                        <div class="wl-col-last" id="wl-price-usdjpy">155.500</div>
+                        <div class="wl-col-chg pos">+0.450</div>
+                        <div class="wl-col-pct pos">+0.29%</div>
+                    </div>
+                    <div class="watchlist-row" onclick="selectWatchlistItem('XAUUSD')">
+                        <div class="wl-col-symbol"><span class="wl-flag">🥇</span> XAUUSD</div>
+                        <div class="wl-col-last" id="wl-price-xauusd">2,380.50</div>
+                        <div class="wl-col-chg pos">+12.40</div>
+                        <div class="wl-col-pct pos">+0.52%</div>
+                    </div>
+                </div>
+
+                <!-- Instrument Details Card Footer -->
+                <div class="instrument-details-box">
+                    <div class="details-hdr">
+                        <div class="symbol-large" id="details-symbol-title">EURUSD</div>
+                        <div class="market-status-badge">● Market Open</div>
+                    </div>
+                    <div class="details-price-row">
+                        <div class="price-giant" id="details-price-val">1.0850<sup>4</sup></div>
+                        <div class="price-change neg" id="details-chg-val">-0.00040 (-0.04%)</div>
+                    </div>
+                    <div class="details-perf-grid">
+                        <div class="perf-col">
+                            <span class="perf-lbl">1W</span>
+                            <span class="perf-val pos">+0.12%</span>
+                        </div>
+                        <div class="perf-col">
+                            <span class="perf-lbl">1M</span>
+                            <span class="perf-val pos">+0.45%</span>
+                        </div>
+                        <div class="perf-col">
+                            <span class="perf-lbl">3M</span>
+                            <span class="perf-val neg">-1.82%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Depth of Market (DOM) -->
+            <div class="panel-tab-content" id="tab-content-dom">
+                <div class="panel-header-sm">
+                    <span class="panel-title">Depth of Market (DOM)</span>
+                </div>
+                <div class="dom-table-wrapper">
+                    <table class="dom-table">
+                        <thead>
+                            <tr>
+                                <th>Asks (Sell)</th>
+                                <th>Price</th>
+                                <th>Bids (Buy)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dom-ladder-body">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 3: Order Execution Ticket -->
+            <div class="panel-tab-content" id="tab-content-ticket">
+                <div class="panel-header-sm">
+                    <span class="panel-title">Order Execution Ticket</span>
+                </div>
+                <div class="order-form-container">
+                    <div class="form-group">
+                        <label>Lot Size</label>
+                        <input type="number" id="ticket-lots" class="form-control" value="0.10" step="0.01" min="0.01" />
+                    </div>
+                    <div class="form-group">
+                        <label>Stop Loss (SL)</label>
+                        <input type="number" id="ticket-sl" class="form-control" placeholder="Optional" step="0.0001" />
+                    </div>
+                    <div class="form-group">
+                        <label>Take Profit (TP)</label>
+                        <input type="number" id="ticket-tp" class="form-control" placeholder="Optional" step="0.0001" />
+                    </div>
+                    <div class="order-btn-row">
+                        <button class="btn btn-buy btn-block" onclick="submitTicketOrder('BUY')">BUY MARKET</button>
+                        <button class="btn btn-sell btn-block" onclick="submitTicketOrder('SELL')">SELL MARKET</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: Strategy Backtester -->
+            <div class="panel-tab-content" id="tab-content-backtester">
+                <div class="panel-header-sm">
+                    <span class="panel-title">Alpha Backtester</span>
+                </div>
+                <div class="backtest-form">
+                    <div class="form-group">
+                        <label>Strategy</label>
+                        <select id="strategy-select" class="form-control">
+                            <option value="sma_crossover">Moving Average Crossover (3/5)</option>
+                            <option value="mean_reversion">Conformal Mean Reversion</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Initial Capital</label>
+                        <input type="number" id="backtest-capital" class="form-control" value="10000" />
+                    </div>
+                    <button class="btn btn-primary btn-block" onclick="runBacktestSimulation()">▶ Run Backtest & MC</button>
+                </div>
+            </div>
+
+            <!-- TAB 5: Patent Inspector (Hidden by default) -->
+            <div class="panel-tab-content" id="tab-content-patent" style="display: none;">
+                <div class="panel-header-sm">
+                    <span class="panel-title">USPTO Patent Inspectors</span>
+                </div>
+                <div class="patent-inspector-links">
+                    <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('dag')">1. Provenance DAG Visualizer</button>
+                    <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('pcrc')">2. P-CRC Conformal Simulator</button>
+                    <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('guardian')">3. Meta-Cognitive Guardian</button>
+                    <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('reecr')">4. R-EECR Evidential Fusion</button>
+                    <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('benchmark')">5. Empirical Patent Benchmark</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 4. Rightmost Vertical Navigation Strip -->
+        <nav class="tv-right-nav-strip">
+            <button class="nav-strip-btn active" id="strip-btn-watchlist" title="Watchlist & Details" onclick="switchRightTab('watchlist')">📋</button>
+            <button class="nav-strip-btn" id="strip-btn-dom" title="Depth of Market (DOM)" onclick="switchRightTab('dom')">📊</button>
+            <button class="nav-strip-btn" id="strip-btn-ticket" title="Order Execution Ticket" onclick="switchRightTab('ticket')">⚡</button>
+            <button class="nav-strip-btn" id="strip-btn-backtester" title="Strategy Backtester" onclick="switchRightTab('backtester')">🧪</button>
+            <button class="nav-strip-btn" id="strip-btn-patent" title="Patent Inspectors" onclick="switchRightTab('patent')" style="display: none;">🛡️</button>
+        </nav>
+    </main>
+
+    <!-- Bottom Open Positions Table Drawer -->
+    <section class="tv-bottom-drawer">
+        <div class="drawer-header-tabs">
+            <button class="drawer-tab-btn active" id="btn-drawertab-positions" onclick="switchDrawerTab('positions')">Active Positions & Orders</button>
+            <button class="drawer-tab-btn" id="btn-drawertab-tradingpanel" onclick="switchDrawerTab('tradingpanel')">Trading Panel</button>
+            <button class="drawer-tab-btn" id="btn-drawertab-logs" onclick="switchDrawerTab('logs')">Journal Logs</button>
+        </div>
+        
+        <!-- Tab 1: Positions -->
+        <div class="drawer-tab-content active" id="drawer-content-positions">
+            <div class="table-responsive">
+                <table class="table position-table">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Symbol</th>
+                            <th>Side</th>
+                            <th>Volume</th>
+                            <th>Entry Price</th>
+                            <th>Floating P&L</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="positions-table-body">
+                        <tr>
+                            <td colspan="7" class="text-muted text-center">No active positions. Click BUY or SELL above to execute a trade.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Tab 2: Trading Panel (Broker Connections) -->
+        <div class="drawer-tab-content" id="drawer-content-tradingpanel">
+            <div class="broker-panel-container">
+                <!-- Grid of Broker Cards -->
+                <div class="broker-grid" id="broker-cards-grid">
+                    <!-- Simulation Mode -->
+                    <div class="broker-card" onclick="selectBrokerCard('Simulation')">
+                        <div class="broker-icon-wrapper">💻</div>
+                        <div class="broker-card-title">Simulation Mode</div>
+                        <div class="broker-card-desc">Disconnect & run locally</div>
+                    </div>
+                    <!-- TwelveData -->
+                    <div class="broker-card" onclick="selectBrokerCard('TwelveData')">
+                        <div class="broker-icon-wrapper">📈</div>
+                        <div class="broker-card-title">TwelveData API</div>
+                        <div class="broker-card-desc">Real-time market feed</div>
+                    </div>
+                    <!-- MetaTrader 5 Bridge -->
+                    <div class="broker-card" onclick="selectBrokerCard('MT5')">
+                        <div class="broker-icon-wrapper">⚙️</div>
+                        <div class="broker-card-title">MetaTrader 5 Bridge</div>
+                        <div class="broker-card-desc">Challenge / Prop accounts</div>
+                    </div>
+                    <!-- OANDA -->
+                    <div class="broker-card" onclick="selectBrokerCard('OANDA')">
+                        <div class="broker-icon-wrapper">🦊</div>
+                        <div class="broker-card-title">OANDA Sandbox</div>
+                        <div class="broker-card-desc">Forex practice connection</div>
+                    </div>
+                    <!-- Dukascopy -->
+                    <div class="broker-card" onclick="selectBrokerCard('Dukascopy')">
+                        <div class="broker-icon-wrapper">🇨🇭</div>
+                        <div class="broker-card-title">Dukascopy</div>
+                        <div class="broker-card-desc">Public ticks (No login)</div>
+                    </div>
+                </div>
+                
+                <!-- Credential Input Form -->
+                <div class="broker-form-container" id="broker-credentials-form-box" style="display: none;">
+                    <div class="broker-form-header">
+                        <span id="selected-broker-title">TwelveData Connection</span>
+                        <button class="btn-text-sm" onclick="showBrokerGrid()">← Back</button>
+                    </div>
+                    <form id="broker-connection-form" onsubmit="submitBrokerConnection(event)">
+                        <input type="hidden" id="input-broker-name" value="" />
+                        
+                        <!-- Inputs dynamically shown based on selection -->
+                        <div id="inputs-twelvedata" class="form-inputs-group">
+                            <div class="form-group-sm">
+                                <label>TwelveData API Key</label>
+                                <input type="password" id="field-twelvedata-apikey" placeholder="Enter TwelveData API Key" />
+                            </div>
+                        </div>
+                        
+                        <div id="inputs-mt5" class="form-inputs-group" style="display: none;">
+                            <div class="form-group-sm">
+                                <label>Account Login ID</label>
+                                <input type="number" id="field-mt5-login" placeholder="e.g. 50021394" />
+                            </div>
+                            <div class="form-group-sm">
+                                <label>Password</label>
+                                <input type="password" id="field-mt5-password" placeholder="Terminal Investor/Trader Password" />
+                            </div>
+                            <div class="form-group-sm">
+                                <label>Broker Server Name</label>
+                                <input type="text" id="field-mt5-server" placeholder="e.g. MetaQuotes-Demo" />
+                            </div>
+                        </div>
+                        
+                        <div id="inputs-oanda" class="form-inputs-group" style="display: none;">
+                            <div class="form-group-sm">
+                                <label>OANDA Account ID</label>
+                                <input type="text" id="field-oanda-account" placeholder="e.g. 101-002-XXXX-001" />
+                            </div>
+                            <div class="form-group-sm">
+                                <label>OANDA Access Token</label>
+                                <input type="password" id="field-oanda-token" placeholder="Bearer Access Token" />
+                            </div>
+                        </div>
+
+                        <div id="inputs-dukascopy" class="form-inputs-group" style="display: none;">
+                            <p class="text-muted" style="margin-bottom: 12px; font-size: 11px;">Dukascopy Switzerland does not require login details or API tokens. Click Connect below to establish public historical ticks.</p>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-sm" id="btn-broker-connect-submit">Connect Broker</button>
+                    </form>
+                </div>
+
+                <!-- Connected Account View -->
+                <div class="broker-form-container" id="broker-connected-account-box" style="display: none;">
+                    <div class="broker-form-header">
+                        <span id="connected-account-broker-name">MetaTrader 5</span>
+                        <span class="market-status-badge" style="background: rgba(8, 153, 129, 0.15); color: var(--tv-teal); padding: 2px 6px; border-radius: 3px; font-weight: 700; font-size: 11px;">● CONNECTED</span>
+                    </div>
+                    <div style="padding: 10px 0;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
+                            <span style="color: var(--tv-text-secondary);">Account ID:</span>
+                            <strong id="connected-account-id-val" style="font-family: var(--font-mono); color: var(--tv-text-primary);">acc_10001</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
+                            <span style="color: var(--tv-text-secondary);">Server:</span>
+                            <span id="connected-account-server-val" style="font-family: var(--font-mono); color: var(--tv-text-primary);">DemoServer</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px;">
+                            <span style="color: var(--tv-text-secondary);">Balance:</span>
+                            <strong id="connected-account-balance-val" style="font-family: var(--font-mono); color: var(--tv-teal);">$10,000.00</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 12px;">
+                            <span style="color: var(--tv-text-secondary);">Equity:</span>
+                            <strong id="connected-account-equity-val" style="font-family: var(--font-mono); color: var(--tv-teal);">$10,000.00</strong>
+                        </div>
+                        <button type="button" class="btn btn-sell btn-block" id="btn-broker-logout" onclick="logoutBrokerAccount()">Disconnect / Logout Account</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab 3: Journal Logs -->
+        <div class="drawer-tab-content" id="drawer-content-logs">
+            <div class="logs-scroll-area">
+                <div class="log-line text-muted">[SYSTEM] Session initialized. Mode: Conformal Fusion Calibration.</div>
+                <div class="log-line text-green">[API] Connected to FastAPI backend: http://localhost:8000</div>
+                <div class="log-line">[WEBSOCKET] Subscribed to real-time orderflow telemetry.</div>
+                <div id="dynamic-connection-logs"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Scripts -->
+    <script src="dag_renderer.js?v=20260730_01"></script>
+    <script src="orderflow_chart.js?v=20260730_01"></script>
+    <script src="workspace_engine.js?v=20260730_01"></script>
+    <script src="broker_engine.js?v=20260730_01"></script>
+    <script src="trading_engine.js?v=20260730_01"></script>
+    <script src="pane_chart_manager.js?v=20260730_01"></script>
+    <script src="app.js?v=20260730_01"></script>
+</body>
+</html>

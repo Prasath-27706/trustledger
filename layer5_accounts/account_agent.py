@@ -27,6 +27,7 @@ class AccountState:
     open_positions: dict[str, float] = field(default_factory=dict)  # instrument -> net size
     daily_pnl: float = 0.0
     version: int = 0   # bumped on every state change; used for stale-state detection (Layer 6)
+    used_risk_budget: float = 0.0  # consumed risk allocation; used by CCDRR netting & PARTIAL sizing
 
 
 class AccountAgent(ABC):
@@ -37,9 +38,10 @@ class AccountAgent(ABC):
     Layer 6.
     """
 
-    def __init__(self, account_id: str, constraints: ComplianceConstraints):
+    def __init__(self, account_id: str, constraints: ComplianceConstraints, max_risk_cap: float = 1.0):
         self.account_id = account_id
         self.constraints = constraints
+        self.max_risk_cap = max_risk_cap
         self._state: AccountState = AccountState(account_id=account_id, equity=0.0)
 
     @abstractmethod
