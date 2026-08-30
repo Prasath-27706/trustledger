@@ -2,9 +2,8 @@
 
 Personal, self-hosted trading operations platform. Companion engineering repo for:
 
-> *System and Method for Calibration-Driven Risk Budget Allocation Across
-> Independently-Governed Trading Accounts Under Externally Imposed Compliance
-> Constraints*
+> *Evidential Deep Learning for Self-Monitored Risk Calibration Across
+> Autonomous Multi-Account Financial System*
 
 See `docs/` for the full Capstone Report (novelty, literature review, patent
 material) and the SRS & Development Plan (architecture, requirements, tech
