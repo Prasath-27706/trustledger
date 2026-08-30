@@ -15,6 +15,7 @@ the whole point of the Section 5.7 design decision.
 """
 from dataclasses import dataclass, field
 from collections import defaultdict
+from typing import List, Optional, Tuple
 from layer3_regime.classifier import Regime
 
 
@@ -94,3 +95,78 @@ class CalibrationEngine:
             return 0.0
         raw_kelly = (b * p - q) / b
         return max(0.0, raw_kelly * fraction)
+
+
+# ---------------------------------------------------------------------------
+# Incremental calibration API — shared-core ReplayEngine integration
+# (BACKTESTING_ENGINE_BUILD_PLAN.md Step 4). These methods turn the trust
+# engine into a stateful per-bar uncertainty source: update_incremental() is
+# called once per stepped bar (never recomputed from bar 0), rebuild_up_to()
+# is the single full-reset path used only by ReplayEngine.jump_to().
+# ---------------------------------------------------------------------------
+
+class IncrementalCalibration:
+    """
+    Per-bar incremental uncertainty/trust tracking used by the ReplayEngine.
+
+    update_incremental(bar, regime)  -> float (uncertainty u in [0,1])
+    rebuild_up_to(bars)              -> float
+    current_uncertainty()            -> Optional[float]
+    current_m_t()                    -> Optional[float]
+    """
+
+    WINDOW: int = 60
+
+    def __init__(self) -> None:
+        self._closes: List[float] = []
+        self._regimes: List[Regime] = []
+        self._current_u: Optional[float] = None
+        self._current_m_t: Optional[float] = None
+
+    @staticmethod
+    def _robust_u(returns: List[float]) -> float:
+        """Map rolling return dispersion into an epistemic-uncertainty proxy in [0,1]."""
+        if len(returns) < 5:
+            return 1.0  # not enough data => maximal uncertainty, shown as real output
+        mean = sum(returns) / len(returns)
+        var = sum((r - mean) ** 2 for r in returns) / len(returns)
+        std = var ** 0.5
+        return min(1.0, std * 60.0)  # heuristic scaling for forex 1m bars
+
+    @staticmethod
+    def _m_t_from_u(regime: Regime, u: float) -> float:
+        """Map regime + uncertainty into a Guardian-style self-awareness magnitude."""
+        regime_penalty = {"high_volatility": 0.2, "trending": 0.0, "ranging": 0.05}.get(regime.value, 0.0)
+        m_t = max(0.0, 1.0 - u * 0.5 - regime_penalty)
+        return round(min(m_t, 1.0), 4)
+
+    def update_incremental(self, bar, regime: Regime) -> float:
+        self._closes.append(float(bar.close))
+        if len(self._closes) > self.WINDOW:
+            self._closes = self._closes[-self.WINDOW:]
+        if len(self._closes) > self.WINDOW:
+            self._regimes = self._regimes[-self.WINDOW:]
+
+        returns = [self._closes[i] / self._closes[i - 1] - 1.0 for i in range(1, len(self._closes))]
+        self._current_u = round(self._robust_u(returns), 4)
+        self._regimes.append(regime)
+        self._current_m_t = self._m_t_from_u(regime, self._current_u)
+        return self._current_u
+
+    def rebuild_up_to(self, bars, regimes: Optional[List[Regime]] = None) -> float:
+        """Full reset then catch-up. Used ONLY by ReplayEngine.jump_to()."""
+        self._closes = []
+        self._regimes = []
+        self._current_u = None
+        self._current_m_t = None
+        last = 0.0
+        for i, b in enumerate(bars):
+            r = regimes[i] if regimes and i < len(regimes) else Regime.RANGING
+            last = self.update_incremental(b, r)
+        return last
+
+    def current_uncertainty(self) -> Optional[float]:
+        return self._current_u
+
+    def current_m_t(self) -> Optional[float]:
+        return self._current_m_t

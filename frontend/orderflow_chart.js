@@ -1019,14 +1019,40 @@ class OrderFlowChart {
         this.timeframe = '1m';
         this.bars = [];
 
+        // CompressedTimeScale display map. `this.bars` stays raw (gap bars
+        // intact); the display layer collapses gap bars so Friday -> Monday
+        // become adjacent on the X-axis. `_displayOfRaw[i]` = display slot of
+        // raw bar i (gap bars share the slot of the next valid bar);
+        // `_validRaws[s]` = raw index of the valid bar occupying display slot s.
+        // Rebuilt lazily whenever the `this.bars` reference changes.
+        this._displayOfRaw = [];
+        this._validRaws = [];
+        this._displayMapRef = null;
+
+        // Replay mode state. replayIndex = last revealed bar index; null = no replay.
+        this.replayIndex = null;
+        this.replayActive = false;
+
+        // MT5-Style Order Lines (replay paper trading)
+        // Map: ticket (int) -> { ticket, side, entryPrice, tpPrice, slPrice, entryBarIdx, volume, closed, exitPrice, pnl }
+        this.replayOrders = new Map();
+        this._draggingOrderLine = null;  // { ticket, type: 'tp'|'sl', startY, startPrice }
+        this.onOrderLineUpdate = null;   // callback(ticket, {tp, sl}) - set by ReplayController
+
+        // Bar reveal animation state (new bar build-in animation on step forward)
+        this._revealAnim = null; // { barIdx, startTime, durationMs }
+        this._prevReplayIndex = null;
+
         // Subsystems Setup
         this.drawings = new DrawingManager();
         this.indicators = new IndicatorManager();
         this.activeDrawingTool = 'cursor'; 
         
-        // Default indicator configurations
-        this.indicators.addIndicator('sma', { period: 9, source: 'close' });
-        this.indicators.addIndicator('rsi', { period: 14, source: 'close' });
+        // Indicators are OFF by default — enable manually via the Indicators
+        // header panel (SMA/EMA/VWAP/Volume/RSI/MACD). Keeps the chart clean
+        // until the user asks for a specific overlay or subpane.
+        // this.indicators.addIndicator('sma', { period: 9, source: 'close' });
+        // this.indicators.addIndicator('rsi', { period: 14, source: 'close' });
 
         // Interaction States
         this.interactionState = 'Idle'; 
@@ -1041,6 +1067,10 @@ class OrderFlowChart {
         this.initialMoveBar = 0;
         this.initialMovePrice = 0;
 
+        // TradingView-style dynamic crosshair.
+        // crosshairActive lets the renderer distinguish "mouse inside chart"
+        // from the initial (0,0) sentinel so stale lines never linger.
+        this.crosshairActive = false;
         this.crosshairX = 0;
         this.crosshairY = 0;
 
@@ -1056,10 +1086,23 @@ class OrderFlowChart {
 
     initBclWebSocket() {
         try {
+            if (this._bclSocket && this._bclSocket.readyState === WebSocket.OPEN) {
+                // Already open — just re-point the stream to the current instrument.
+                this._sendSubscribe();
+                return;
+            }
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const host = window.location.hostname || 'localhost';
             const wsUrl = `${protocol}//${host}:8000/ws/ticks`;
             const socket = new WebSocket(wsUrl);
+            this._bclSocket = socket;
+
+            socket.onopen = () => {
+                // Tell the server which symbol to stream (real MT5 ticks for any symbol)
+                try {
+                    socket.send(JSON.stringify({ event: 'subscribe', symbol: this.symbol }));
+                } catch (e) {}
+            };
 
             socket.onmessage = (event) => {
                 try {
@@ -1073,11 +1116,23 @@ class OrderFlowChart {
             };
 
             socket.onclose = () => {
+                this._bclSocket = null;
+                // Don't reconnect while a backtest is active — the chart must
+                // not receive live ticks during replay.
+                if (window.isBacktestMode && window.isBacktestMode()) return;
                 setTimeout(() => this.initBclWebSocket(), 3000);
             };
         } catch (e) {
             console.warn('Bcl WebSocket init failed:', e);
         }
+    }
+
+    _sendSubscribe() {
+        try {
+            if (this._bclSocket && this._bclSocket.readyState === WebSocket.OPEN) {
+                this._bclSocket.send(JSON.stringify({ event: 'subscribe', symbol: this.symbol }));
+            }
+        } catch (e) {}
     }
 
     handleBclTick(tick) {
@@ -1087,7 +1142,16 @@ class OrderFlowChart {
         const price = Number(tick.price || tick.bid);
         if (isNaN(price) || price <= 0) return;
 
+        // Never apply live ticks while in Replay (REPLAY_SELECTING or
+        // REPLAY_RUNNING): the chart must show ONLY the loaded historical
+        // bars. replayActive is false during select mode, so the global
+        // backtest flag is the authoritative guard here — otherwise a live
+        // tick (e.g. EURUSD ~1.17 today) would blow the last historical bar
+        // (e.g. ~1.08) into a giant fake candle.
+        if (this.replayActive) return;
+        if (window.isBacktestMode && window.isBacktestMode()) return;
         const lastBar = this.bars[this.bars.length - 1];
+        if (!lastBar) return;
         lastBar.close = price;
         lastBar.high = Math.max(lastBar.high, price);
         lastBar.low = Math.min(lastBar.low, price);
@@ -1096,7 +1160,7 @@ class OrderFlowChart {
         const priceTag = document.getElementById('header-last-price');
         if (priceTag) priceTag.textContent = price.toFixed(price < 10 ? 5 : 2);
 
-        this.render();
+        this.draw();
     }
 
     get subpanes() {
@@ -1120,15 +1184,90 @@ class OrderFlowChart {
         return this.mainPlotHeight;
     }
 
-    // Coordinate Transformation Engine
-    barToX(barIndex) {
-        const centerX = this.plotWidth / 2.0;
-        return centerX + (barIndex - this.viewport.centerBarIndex) * this.viewport.pixelsPerBar;
+    // --- CompressedTimeScale (TradingView-style discontinuous time axis) ---
+    // Bars are laid out by their position in the *valid* bar sequence, not by
+    // wall-clock time. Pathological flat runs (bar.gap) are excluded from the
+    // display sequence (zero width), so weekends / missing data / flat fills
+    // no longer open giant blank blocks. Raw OHLC and timestamps are untouched.
+
+    _ensureDisplayMap() {
+        if (this._displayMapRef === this.bars) return;
+        this._displayMapRef = this.bars || null;
+        if (!this.bars || this.bars.length === 0) {
+            this._displayOfRaw = [];
+            this._validRaws = [];
+            return;
+        }
+        const n = this.bars.length;
+        const displayOfRaw = new Array(n);
+        const validRaws = [];
+        let displayCount = 0;
+        for (let i = 0; i < n; i++) {
+            const bar = this.bars[i];
+            displayOfRaw[i] = displayCount;
+            if (bar && !bar.gap) {
+                validRaws.push(i);
+                displayCount++;
+            }
+        }
+        this._displayOfRaw = displayOfRaw;
+        this._validRaws = validRaws;
     }
 
-    xToBar(x) {
+    get validBarCount() {
+        this._ensureDisplayMap();
+        return this._validRaws.length;
+    }
+
+    // Display slot occupied by a raw bar index. Gap bars collapse onto the
+    // slot of the next valid bar (never reserve their own width).
+    displayIndexOf(rawIndex) {
+        this._ensureDisplayMap();
+        if (!this.bars || this.bars.length === 0) return 0;
+        const i = Math.max(0, Math.min(this.bars.length - 1, Math.round(rawIndex)));
+        return this._displayOfRaw[i];
+    }
+
+    // Raw index of the valid bar occupying a display slot. Slots outside the
+    // valid sequence clamp to the first/last valid bar.
+    rawForDisplaySlot(slot) {
+        this._ensureDisplayMap();
+        const vc = this._validRaws.length;
+        if (vc === 0) return 0;
+        const s = Math.max(0, Math.min(vc - 1, Math.round(slot)));
+        return this._validRaws[s];
+    }
+
+    // Display slot (float) at an X pixel coordinate.
+    slotAtX(x) {
+        this._ensureDisplayMap();
         const centerX = this.plotWidth / 2.0;
         return this.viewport.centerBarIndex + (x - centerX) / this.viewport.pixelsPerBar;
+    }
+
+    // Recenter the viewport so a raw bar index sits at the display center.
+    // Converts the raw index into display-slot space for the viewport.
+    setCenterBar(rawIndex) {
+        this._ensureDisplayMap();
+        if (!this.bars || this.bars.length === 0) {
+            this.viewport.centerBarIndex = 0;
+            return;
+        }
+        const i = Math.max(0, Math.min(this.bars.length - 1, Math.round(rawIndex)));
+        this.viewport.centerBarIndex = this._displayOfRaw[i];
+    }
+
+    // Coordinate Transformation Engine (display-slot space)
+    barToX(barIndex) {
+        this._ensureDisplayMap();
+        const centerX = this.plotWidth / 2.0;
+        return centerX + (this.displayIndexOf(barIndex) - this.viewport.centerBarIndex) * this.viewport.pixelsPerBar;
+    }
+
+    // Inverse: nearest valid raw bar under an X pixel.
+    xToBar(x) {
+        this._ensureDisplayMap();
+        return this.rawForDisplaySlot(this.slotAtX(x));
     }
 
     priceToY(price) {
@@ -1207,6 +1346,103 @@ class OrderFlowChart {
         return new Date(this.bars[roundedIdx].timestamp.replace(' ', 'T') + 'Z').getTime();
     }
 
+    // Returns a bar interval that keeps ~70px between time-axis labels.
+    axisIndexInterval() {
+        const ppb = Math.max(1, this.viewport.pixelsPerBar);
+        const raw = Math.round(70 / ppb);
+        const niceSteps = [1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 240, 480, 720, 1440];
+        for (const s of niceSteps) {
+            if (raw <= s) return s;
+        }
+        return niceSteps[niceSteps.length - 1];
+    }
+
+    // Professional price precision by magnitude (MT5 style):
+    // FX ~1.15xxx -> 5 digits, JPY ~150.xxx -> 3, gold ~2300.xx -> 2.
+    priceDigits() {
+        if (!this.bars || this.bars.length === 0) return 5;
+        const last = Number(this.bars[this.bars.length - 1].close);
+        if (!isFinite(last) || last <= 0) return 5;
+        const abs = Math.abs(last);
+        if (abs >= 1000) return 2;
+        if (abs >= 100) return 3;
+        if (abs >= 20) return 4;
+        return 5;
+    }
+
+    // Kept for backward compatibility with order forms.
+    getDigitsForSymbol() {
+        return this.priceDigits();
+    }
+
+    nicePriceStep(minPrice, maxPrice) {
+        const priceRange = (maxPrice - minPrice) || 0.001;
+        const targetLinesCount = 8;
+        const rawStep = priceRange / targetLinesCount;
+        const orderOfMagnitude = Math.pow(10, Math.floor(Math.log10(rawStep || 0.001)));
+        const normalizedStep = (rawStep / orderOfMagnitude) || 1.0;
+        let multiplier = 1;
+        if (normalizedStep < 1.5) multiplier = 1;
+        else if (normalizedStep < 3.5) multiplier = 2;
+        else if (normalizedStep < 7.5) multiplier = 5;
+        else multiplier = 10;
+        return multiplier * orderOfMagnitude;
+    }
+
+    formatTimeLabel(ts, spanMs) {
+        const d = new Date(ts);
+        if (isNaN(d.getTime())) return '';
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const day = d.getDate();
+        const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+        const year = String(d.getFullYear()).slice(2);
+        const dayMs = 86400000;
+
+        if (spanMs < 1.5 * dayMs) {
+            // Intraday: HH:MM, promote to date at midnight boundaries.
+            if (hh === '00' && mm === '00') return `${day} ${mon}`;
+            return `${hh}:${mm}`;
+        }
+        if (spanMs < 45 * dayMs) {
+            // Multi-day: "DD MMM".
+            return `${day} ${mon}`;
+        }
+        // Long spans: "MMM 'YY", with year shown at month starts.
+        if (d.getDate() <= 7) return `${mon} '${year}`;
+        return mon;
+    }
+
+    // Exact candle timestamp for the floating crosshair label, respecting the
+    // active timeframe. intraday => "24 Jul 14:35"; daily/weekly/monthly use
+    // date-only granularity so it matches the bar's period open.
+    crosshairTimeLabel(barIdx) {
+        if (!this.bars || this.bars.length === 0) return '';
+        const idx = Math.max(0, Math.min(this.bars.length - 1, Math.round(barIdx)));
+        const bar = this.bars[idx];
+        if (!bar || !bar.timestamp) return '';
+        const d = new Date(bar.timestamp);
+        if (isNaN(d.getTime())) {
+            // Fall back to the raw stored string when Date parsing fails.
+            return String(bar.timestamp).slice(0, 19);
+        }
+        const tfs = (this.timeframe || '').toLowerCase();
+        const day = d.getDate();
+        const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+        const year = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+
+        // Compact intraday: "24 Jul 14:35" (matches TradingView's crosshair
+        // legend). For 1m/5m/15m/1H/4H show time; for D/W/M date only.
+        if (tfs === '1m' || tfs === 'm1' || tfs === '5m' || tfs === '15m' ||
+            tfs === '1h' || tfs === 'h1' || tfs === '4h' || tfs === 'h4' ||
+            tfs === '1min' || tfs === '5min' || tfs === '15min') {
+            return `${day} ${mon} ${hh}:${mm}`;
+        }
+        return `${day} ${mon} ${year}`;
+    }
+
     updateVisibleRanges() {
         this.viewport.maxVisiblePrice = this.yToPrice(0);
         this.viewport.minVisiblePrice = this.yToPrice(this.mainPlotHeight);
@@ -1220,12 +1456,20 @@ class OrderFlowChart {
         let minPrice = Infinity;
         let maxPrice = -Infinity;
 
-        this.bars.forEach(bar => {
+        // In replay, never autoscale to future bars: only scale to the
+        // revealed range so the price axis does not leak future data.
+        const endIdx = (this.replayIndex !== null && this.replayIndex !== undefined)
+            ? Math.min(this.replayIndex, this.bars.length - 1)
+            : this.bars.length - 1;
+
+        for (let i = 0; i <= endIdx; i++) {
+            const bar = this.bars[i];
+            if (!bar) continue;
             const h = Number(bar.high);
             const l = Number(bar.low);
             if (!isNaN(h)) maxPrice = Math.max(maxPrice, h);
             if (!isNaN(l)) minPrice = Math.min(minPrice, l);
-        });
+        }
 
         if (!isFinite(minPrice) || !isFinite(maxPrice) || minPrice >= maxPrice) {
             minPrice = 1.0800;
@@ -1241,29 +1485,48 @@ class OrderFlowChart {
         const plotH = Math.max(100, this.mainPlotHeight);
 
         this.viewport.pixelsPerBar = Math.max(4.0, Math.min(100.0, plotW / 45.0));
-        this.viewport.centerBarIndex = this.bars.length - 1 - (plotW / 2.0) / this.viewport.pixelsPerBar + this.viewport.futureMargin;
+        this.viewport.centerBarIndex = Math.max(0, this.validBarCount - 1) - (plotW / 2.0) / this.viewport.pixelsPerBar + this.viewport.futureMargin;
         this.viewport.centerPrice = (adjustedMin + adjustedMax) / 2.0;
         this.viewport.pixelsPerPrice = plotH / (adjustedMax - adjustedMin);
         this.viewport.autoScale = true;
+        this.viewport.manualScale = false;
 
         this.indicators.calculateAll(this.bars);
     }
 
     setInstrument(symbol) {
+        if (this.replayActive || (window.isBacktestMode && window.isBacktestMode())) {
+            console.log(`setInstrument(${symbol}) ignored — backtest active.`);
+            return;
+        }
         this.symbol = symbol;
         this.bars = [];
         this.fetchHistoricalData();
+        this._sendSubscribe();
+        if (window._regimePollNow) window._regimePollNow();
     }
 
     setTimeframe(tf) {
+        if (this.replayActive || (window.isBacktestMode && window.isBacktestMode())) {
+            console.log(`setTimeframe(${tf}) ignored — backtest active.`);
+            return;
+        }
         this.timeframe = tf;
         this.fetchHistoricalData();
+        // Immediately re-evaluate the regime for the new timeframe so the
+        // top-right meter reflects the current chart without waiting for the
+        // next 15s poll cycle.
+        if (window._regimePollNow) window._regimePollNow();
     }
 
     setChartType(type) {}
 
     addTick(price, bidVol, askVol, size, side) {
         if (this.bars.length === 0) return;
+        if (this.replayActive) return;
+        // Live ticks must never mutate the chart while a backtest is active,
+        // even during select mode (replayActive is false there).
+        if (window.isBacktestMode && window.isBacktestMode()) return;
         const lastBar = this.bars[this.bars.length - 1];
 
         lastBar.high = Math.max(lastBar.high, price);
@@ -1283,41 +1546,30 @@ class OrderFlowChart {
         fetch(`http://localhost:8000/api/v1/history?symbol=${symbol}&timeframe=${tf}&outputsize=2000`)
             .then(res => res.json())
             .then(data => {
+                // If a backtest started while this request was in flight, do
+                // NOT overwrite the replay chart with live/latest history.
+                if (window.isBacktestMode && window.isBacktestMode()) return;
                 if (data.status === 'success' && data.bars && data.bars.length > 0) {
                     this.bars = data.bars;
                     this.fitToScreen();
                 } else {
-                    this.generateSimulatedHistory();
+                    // No real data available — keep existing bars, show status.
+                    if (typeof window.setStatus === 'function') {
+                        window.setStatus(`No real data for ${symbol} ${tf}. Check MT5 bridge or local store.`, 'error');
+                    }
                 }
             })
-            .catch(() => {
-                this.generateSimulatedHistory();
+            .catch((err) => {
+                if (window.isBacktestMode && window.isBacktestMode()) return;
+                if (typeof window.setStatus === 'function') {
+                    window.setStatus(`History fetch failed: ${err && err.message ? err.message : err}.`, 'error');
+                }
             });
     }
 
     generateSimulatedHistory() {
-        this.bars = [];
-        let basePrice = 1.0850;
-        const step = 0.0001;
-        const now = Date.now();
-        const count = 100;
-        for (let i = 0; i < count; i++) {
-            const barTime = new Date(now - (count - i) * 60000);
-            const open = basePrice;
-            const change = (Math.random() - 0.48) * 6 * step;
-            const close = basePrice + change;
-            const high = Math.max(open, close) + Math.random() * 3 * step;
-            const low = Math.min(open, close) - Math.random() * 3 * step;
-            const vol = Math.round(150 + Math.random() * 850);
-
-            this.bars.push({
-                timestamp: barTime.toISOString().replace('T', ' ').substring(0, 19),
-                open, high, low, close, volume: vol,
-                ticks: {}
-            });
-            basePrice = close;
-        }
-        this.fitToScreen();
+        // DEPRECATED — real data sources only. Kept as a no-op to avoid
+        // breaking callers that reference it.
     }
 
     resizeCanvas() {
@@ -1365,6 +1617,29 @@ class OrderFlowChart {
 
             const chartCoords = this.screenToChart(mouseX, mouseY);
             const snapped = this.drawings.snapping.snap(chartCoords.barIndex, chartCoords.price, this.bars);
+
+            // Check TP/SL lines for active replay orders
+            if (this.replayOrders && this.replayOrders.size > 0) {
+                for (const [ticket, order] of this.replayOrders.entries()) {
+                    if (order.closed) continue;
+                    if (order.tpPrice !== null) {
+                        const tpY = this.priceToY(order.tpPrice);
+                        if (Math.abs(mouseY - tpY) <= 6) {
+                            this.interactionState = 'DraggingOrderLine';
+                            this._draggingOrderLine = { ticket, type: 'tp', startPrice: order.tpPrice };
+                            return;
+                        }
+                    }
+                    if (order.slPrice !== null) {
+                        const slY = this.priceToY(order.slPrice);
+                        if (Math.abs(mouseY - slY) <= 6) {
+                            this.interactionState = 'DraggingOrderLine';
+                            this._draggingOrderLine = { ticket, type: 'sl', startPrice: order.slPrice };
+                            return;
+                        }
+                    }
+                }
+            }
 
             if (this.drawings.selectedDrawing) {
                 const handles = this.drawings.selectedDrawing.getHandles(this);
@@ -1417,6 +1692,7 @@ class OrderFlowChart {
                 this.startCenterBar = this.viewport.centerBarIndex;
                 this.startCenterPrice = this.viewport.centerPrice;
                 this.viewport.autoScale = false;
+                this.viewport.manualScale = true;
             }
         });
 
@@ -1425,13 +1701,49 @@ class OrderFlowChart {
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
 
+            this.crosshairActive = true;
             this.crosshairX = mouseX;
             this.crosshairY = mouseY;
 
             const chartCoords = this.screenToChart(mouseX, mouseY);
             const snapped = this.drawings.snapping.snap(chartCoords.barIndex, chartCoords.price, this.bars);
 
-            if (this.interactionState === 'Panning') {
+            // Cursor style check for hover near TP/SL lines
+            let hoverLine = false;
+            if (this.interactionState === 'Idle' && this.replayOrders && this.replayOrders.size > 0) {
+                for (const [ticket, order] of this.replayOrders.entries()) {
+                    if (order.closed) continue;
+                    if (order.tpPrice !== null) {
+                        const tpY = this.priceToY(order.tpPrice);
+                        if (Math.abs(mouseY - tpY) <= 6 && mouseX < this.plotWidth) {
+                            hoverLine = true;
+                        }
+                    }
+                    if (order.slPrice !== null) {
+                        const slY = this.priceToY(order.slPrice);
+                        if (Math.abs(mouseY - slY) <= 6 && mouseX < this.plotWidth) {
+                            hoverLine = true;
+                        }
+                    }
+                }
+            }
+
+            if (hoverLine) {
+                this.canvas.style.cursor = 'ns-resize';
+            } else if (this.interactionState === 'Idle') {
+                this.canvas.style.cursor = this.activeDrawingTool !== 'cursor' ? 'crosshair' : '';
+            }
+
+            if (this.interactionState === 'DraggingOrderLine' && this._draggingOrderLine) {
+                const order = this.replayOrders.get(this._draggingOrderLine.ticket);
+                if (order) {
+                    if (this._draggingOrderLine.type === 'tp') {
+                        order.tpPrice = chartCoords.price;
+                    } else if (this._draggingOrderLine.type === 'sl') {
+                        order.slPrice = chartCoords.price;
+                    }
+                }
+            } else if (this.interactionState === 'Panning') {
                 const deltaX = e.clientX - this.startX;
                 const deltaY = e.clientY - this.startY;
                 this.viewport.centerBarIndex = this.startCenterBar - deltaX / this.viewport.pixelsPerBar;
@@ -1457,7 +1769,13 @@ class OrderFlowChart {
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
 
-            if (this.interactionState === 'Drawing' && this.drawings.selectedDrawing) {
+            if (this.interactionState === 'DraggingOrderLine' && this._draggingOrderLine) {
+                const order = this.replayOrders.get(this._draggingOrderLine.ticket);
+                if (order && this.onOrderLineUpdate) {
+                    this.onOrderLineUpdate(order.ticket, { tp: order.tpPrice, sl: order.slPrice });
+                }
+                this._draggingOrderLine = null;
+            } else if (this.interactionState === 'Drawing' && this.drawings.selectedDrawing) {
                 this.drawings.commandStack.execute(new AddDrawingCommand(this.drawings, this.drawings.selectedDrawing));
                 this.activeDrawingTool = 'cursor'; 
                 document.querySelectorAll('.toolbar-btn').forEach(btn => btn.classList.remove('active'));
@@ -1495,24 +1813,49 @@ class OrderFlowChart {
 
         this.canvas.addEventListener('mouseup', endInteraction);
         this.canvas.addEventListener('mouseleave', endInteraction);
+        // Hide the dynamic crosshair when the cursor leaves the chart area
+        // (stale lines/labels must never linger).
+        this.canvas.addEventListener('mouseleave', () => {
+            this.crosshairActive = false;
+        });
+        this.canvas.addEventListener('mouseout', () => {
+            this.crosshairActive = false;
+        });
 
         this.canvas.addEventListener('wheel', (e) => {
             e.preventDefault();
             const rect = this.canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
+            const zoomIn = e.deltaY < 0;
+            const zoomFactor = zoomIn ? 1.1 : 0.9;
 
-            if (mouseX > this.plotWidth) {
+            const timeAxisTop = this.mainPlotHeight + (this.subpanes.length * this.subpaneHeight);
+            const overTimeAxis = mouseY >= timeAxisTop;
+            const overPriceAxis = !overTimeAxis && mouseX >= this.plotWidth;
+
+            // TradingView-style independent axis zoom:
+            //  - wheel over the bottom time axis  -> horizontal (time) zoom only
+            //  - wheel over the right price axis  -> vertical (price) zoom only
+            //  - wheel over the plot              -> time zoom; price keeps
+            //    autoscaling (or stays fixed after a manual price zoom).
+            if (overPriceAxis) {
                 const priceAnchor = this.yToPrice(mouseY);
-                const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
                 this.viewport.pixelsPerPrice = Math.max(10.0, Math.min(this.viewport.pixelsPerPrice * zoomFactor, 1000000.0));
                 this.viewport.centerPrice = priceAnchor - (this.mainPlotHeight / 2.0 - mouseY) / this.viewport.pixelsPerPrice;
+                // Manual price scale: autoscale must never overwrite it on
+                // later frames or while new bars stream in.
                 this.viewport.autoScale = false;
+                this.viewport.manualScale = true;
             } else {
-                const barAnchor = this.xToBar(mouseX);
-                const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+                // Time zoom anchored on the display slot under the cursor so
+                // the bar under the mouse stays fixed while spacing changes.
+                const anchorSlot = this.slotAtX(mouseX);
                 this.viewport.pixelsPerBar = Math.max(4.0, Math.min(this.viewport.pixelsPerBar * zoomFactor, 100.0));
-                this.viewport.centerBarIndex = barAnchor - (mouseX - this.plotWidth / 2.0) / this.viewport.pixelsPerBar;
+                this.viewport.centerBarIndex = anchorSlot - (mouseX - this.plotWidth / 2.0) / this.viewport.pixelsPerBar;
+                if (this.viewport.autoScale) {
+                    this.runAutoScale();
+                }
             }
         });
 
@@ -1536,6 +1879,8 @@ class OrderFlowChart {
 
     runAutoScale() {
         if (!this.bars || this.bars.length === 0) return;
+        // A manual price zoom must never be overwritten by autoscale.
+        if (this.viewport.manualScale) return;
 
         let minIdx = Math.floor(this.xToBar(0));
         let maxIdx = Math.ceil(this.xToBar(this.plotWidth));
@@ -1543,9 +1888,17 @@ class OrderFlowChart {
         minIdx = Math.max(0, Math.min(this.bars.length - 1, minIdx));
         maxIdx = Math.max(0, Math.min(this.bars.length - 1, maxIdx));
 
+        // Future-data isolation: never autoscale using bars beyond the
+        // replay boundary (revealed bars only).
+        if (this.replayIndex !== null && this.replayIndex !== undefined) {
+            maxIdx = Math.min(maxIdx, this.replayIndex);
+        }
+
         if (minIdx > maxIdx) {
             minIdx = 0;
-            maxIdx = this.bars.length - 1;
+            maxIdx = (this.replayIndex !== null && this.replayIndex !== undefined)
+                ? Math.min(this.replayIndex, this.bars.length - 1)
+                : this.bars.length - 1;
         }
 
         let minPrice = Infinity;
@@ -1587,6 +1940,14 @@ class OrderFlowChart {
         const w = this.canvas.width;
         const h = this.canvas.height;
 
+        // Defensive canvas-state reset: never let a leaked globalAlpha /
+        // globalCompositeOperation / dash pattern from a previous frame (e.g.
+        // a drawing plugin that threw mid-draw) bleed into candle rendering
+        // and make the candles look faded.
+        this.ctx.globalAlpha = 1.0;
+        this.ctx.globalCompositeOperation = 'source-over';
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+
         this.ctx.fillStyle = '#0a0d14';
         this.ctx.fillRect(0, 0, w, h);
 
@@ -1600,26 +1961,251 @@ class OrderFlowChart {
         this.drawSubpaneIndicators();
 
         this.drawDrawings();
-        this.drawCrosshairs();
+        this.drawReplayOrders();
+        this.drawReplayCutoff();
+        // Axes first (their background fill would repaint over the crosshair
+        // pills), then the crosshair on top so its labels stay visible.
         this.drawPriceAxis();
         this.drawTimeAxis();
+        this.drawCrosshairs();
         this.drawHUD();
+    }
+
+    drawReplayCutoff() {
+        if (this.replayIndex === null || !this.bars || this.bars.length === 0) return;
+        const playheadIndex = Math.min(this.replayIndex, this.bars.length - 1);
+        const x = this.barToX(playheadIndex);
+        const ctx = this.ctx;
+
+        // Mask the future region to the right of the playhead (opaque dark overlay).
+        const maskX = x + this.viewport.pixelsPerBar / 2;
+        if (maskX < this.plotWidth) {
+            ctx.fillStyle = 'rgba(10, 13, 20, 0.82)';
+            ctx.fillRect(maskX, 0, this.plotWidth - maskX, this.mainPlotHeight);
+        }
+
+        // Pulsing vertical playhead line.
+        const pulseOpacity = 0.5 + 0.45 * Math.sin(Date.now() / 250);
+        ctx.strokeStyle = `rgba(124, 178, 255, ${pulseOpacity})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this.mainPlotHeight);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Small playhead label on top.
+        ctx.fillStyle = 'rgba(124, 178, 255, 0.95)';
+        ctx.font = '11px -apple-system, Segoe UI, Roboto, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('▶ REPLAY', Math.min(x + 8, this.plotWidth - 64), 16);
+
+        // Date indicator at bottom right of the main chart plot area.
+        const bar = this.bars[playheadIndex];
+        if (bar && bar.timestamp) {
+            // ReplayState.current_bar.timestamp is a naive server-side string
+            // ("YYYY-MM-DD HH:MM:SS"). Parse it WITHOUT appending 'Z' so the
+            // chart label is the exact same wall-clock value as the replay
+            // date field — no timezone drift (BUILD_PLAN Step 6).
+            let dateStr = String(bar.timestamp).substring(0, 16);
+            try {
+                const d = new Date(bar.timestamp.replace(' ', 'T'));
+                if (!isNaN(d.getTime())) {
+                    const day = d.getDate();
+                    const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+                    const hh = String(d.getHours()).padStart(2, '0');
+                    const mm = String(d.getMinutes()).padStart(2, '0');
+                    dateStr = `${mon} ${day}, ${hh}:${mm}`;
+                }
+            } catch (e) {}
+            ctx.fillStyle = 'rgba(124, 178, 255, 0.85)';
+            ctx.font = '10px var(--font-sans)';
+            ctx.textAlign = 'right';
+            ctx.fillText(`Re: ${dateStr}`, this.plotWidth - 10, this.mainPlotHeight - 10);
+        }
+    }
+
+    setReplayIndex(idx, prevIdx = null) {
+        this.replayIndex = (idx === null || idx < 0) ? null : Math.floor(idx);
+        this.replayActive = this.replayIndex !== null;
+
+        // Trigger reveal animation if stepping forward
+        if (idx !== null && prevIdx !== null && idx === prevIdx + 1) {
+            this._revealAnim = {
+                barIdx: idx,
+                startTime: Date.now(),
+                durationMs: 200
+            };
+        } else {
+            this._revealAnim = null;
+        }
+    }
+
+    clearReplay() {
+        this.replayIndex = null;
+        this.replayActive = false;
+        this._revealAnim = null;
+        if (this.replayOrders) this.replayOrders.clear();
+    }
+
+    // ---- Replay Order Line Drawing Systems (MT5-style on chart) ----
+    addReplayOrder(ticket, side, entryPrice, tpPrice, slPrice, volume) {
+        if (!this.replayOrders) this.replayOrders = new Map();
+        this.replayOrders.set(ticket, {
+            ticket: ticket,
+            side: side,
+            entryPrice: Number(entryPrice),
+            tpPrice: tpPrice !== null ? Number(tpPrice) : null,
+            slPrice: slPrice !== null ? Number(slPrice) : null,
+            entryBarIdx: this.replayIndex !== null ? this.replayIndex : this.bars.length - 1,
+            volume: Number(volume),
+            closed: false,
+            exitPrice: null,
+            pnl: 0.0
+        });
+    }
+
+    updateReplayOrderPnL(ticket, currentPrice, side, entryPrice, volume, symbol) {
+        if (!this.replayOrders) return;
+        const order = this.replayOrders.get(ticket);
+        if (order && !order.closed) {
+            // Correct contract size / pip calculation matching the Python engine
+            const s = (symbol || 'EURUSD').toUpperCase().replace('.M', '').replace('.STD', '');
+            let cs = 100000.0;
+            if (['US30', 'US500', 'US100', 'UK100', 'DE40', 'JP225', 'NAS100', 'SPX', 'DAX', 'FTSE'].some(x => s.includes(x))) {
+                cs = 1.0;
+            } else if (['XAU', 'GOLD'].some(x => s.includes(x))) {
+                cs = 100.0;
+            } else if (['XAG', 'SILVER'].some(x => s.includes(x))) {
+                cs = 5000.0;
+            } else if (['WTI', 'OIL', 'BRENT'].some(x => s.includes(x))) {
+                cs = 1000.0;
+            }
+            let priceDiff = Number(currentPrice) - Number(order.entryPrice);
+            if (order.side === 'SELL') {
+                priceDiff = -priceDiff;
+            }
+            order.pnl = priceDiff * cs * Number(order.volume);
+        }
+    }
+
+    closeReplayOrder(ticket, exitPrice) {
+        if (!this.replayOrders) return;
+        const order = this.replayOrders.get(ticket);
+        if (order) {
+            order.closed = true;
+            order.exitPrice = Number(exitPrice);
+        }
+    }
+
+    drawReplayOrders() {
+        if (!this.replayOrders || this.replayOrders.size === 0) return;
+        const ctx = this.ctx;
+
+        for (const [ticket, order] of this.replayOrders.entries()) {
+            if (order.closed) {
+                // Closed order exit marker: small circle or 'x'
+                const entryX = this.barToX(order.entryBarIdx);
+                const entryY = this.priceToY(order.entryPrice);
+                ctx.strokeStyle = order.pnl >= 0 ? '#089981' : '#f23645';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(entryX, entryY, 4, 0, 2 * Math.PI);
+                ctx.stroke();
+                continue;
+            }
+
+            // Entry line
+            const entryY = this.priceToY(order.entryPrice);
+            ctx.strokeStyle = order.side === 'BUY' ? 'rgba(8, 153, 129, 0.8)' : 'rgba(242, 54, 69, 0.8)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, entryY);
+            ctx.lineTo(this.plotWidth, entryY);
+            ctx.stroke();
+
+            // Entry arrow ▲ / ▼
+            const arrowX = this.barToX(order.entryBarIdx);
+            ctx.fillStyle = order.side === 'BUY' ? '#089981' : '#f23645';
+            ctx.font = '12px var(--font-sans)';
+            ctx.textAlign = 'center';
+            ctx.fillText(order.side === 'BUY' ? '▲' : '▼', arrowX, order.side === 'BUY' ? entryY + 12 : entryY - 4);
+
+            // TP line (green dashed)
+            if (order.tpPrice !== null) {
+                const tpY = this.priceToY(order.tpPrice);
+                ctx.strokeStyle = 'rgba(8, 153, 129, 0.6)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(0, tpY);
+                ctx.lineTo(this.plotWidth, tpY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                // TP tag
+                ctx.fillStyle = 'rgba(8, 153, 129, 0.15)';
+                ctx.fillRect(10, tpY - 7, 34, 14);
+                ctx.fillStyle = '#089981';
+                ctx.font = '9px var(--font-mono)';
+                ctx.fillText(`TP #${ticket}`, 27, tpY + 3);
+            }
+
+            // SL line (red dashed)
+            if (order.slPrice !== null) {
+                const slY = this.priceToY(order.slPrice);
+                ctx.strokeStyle = 'rgba(242, 54, 69, 0.6)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(0, slY);
+                ctx.lineTo(this.plotWidth, slY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                // SL tag
+                ctx.fillStyle = 'rgba(242, 54, 69, 0.15)';
+                ctx.fillRect(10, slY - 7, 34, 14);
+                ctx.fillStyle = '#f23645';
+                ctx.font = '9px var(--font-mono)';
+                ctx.fillText(`SL #${ticket}`, 27, slY + 3);
+            }
+
+            // Floating P&L Pill on Entry line
+            const pnl = order.pnl;
+            const pnlStr = (pnl >= 0 ? '+' : '') + pnl.toFixed(2);
+            ctx.font = '10px var(--font-mono, monospace)';
+            ctx.textAlign = 'right';
+            const labelText = `${pnlStr} | ${order.side} ${order.volume} lots`;
+            const textWidth = ctx.measureText(labelText).width;
+            const rectW = textWidth + 12;
+            const rectH = 16;
+            const rectX = this.plotWidth - rectW - 10;
+            const rectY = entryY - rectH / 2;
+
+            ctx.fillStyle = pnl >= 0 ? 'rgba(8, 153, 129, 0.9)' : 'rgba(242, 54, 69, 0.9)';
+            ctx.beginPath();
+            if (ctx.roundRect) {
+                ctx.roundRect(rectX, rectY, rectW, rectH, 4);
+            } else {
+                ctx.rect(rectX, rectY, rectW, rectH);
+            }
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(labelText, rectX + rectW - 6, rectY + 11);
+        }
     }
 
     drawGrid() {
         this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.02)';
         this.ctx.lineWidth = 1.0;
 
-        let indexInterval = 10;
-        if (this.viewport.pixelsPerBar < 6) indexInterval = 50;
-        else if (this.viewport.pixelsPerBar < 12) indexInterval = 20;
-        else if (this.viewport.pixelsPerBar > 40) indexInterval = 5;
+        const indexInterval = this.axisIndexInterval();
 
-        const startIdx = Math.floor(this.xToBar(0));
-        const endIdx = Math.ceil(this.xToBar(this.plotWidth));
+        const startSlot = Math.floor(this.slotAtX(0));
+        const endSlot = Math.ceil(this.slotAtX(this.plotWidth));
 
-        for (let idx = startIdx - (startIdx % indexInterval); idx <= endIdx; idx += indexInterval) {
-            const x = this.barToX(idx);
+        for (let slot = startSlot - (startSlot % indexInterval); slot <= endSlot; slot += indexInterval) {
+            const x = this.barToX(this.rawForDisplaySlot(slot));
             if (x > 0 && x < this.plotWidth) {
                 this.ctx.beginPath();
                 this.ctx.moveTo(x, 0);
@@ -1661,12 +2247,26 @@ class OrderFlowChart {
         let minIdx = Math.floor(this.xToBar(0)) - 50;
         let maxIdx = Math.ceil(this.xToBar(this.plotWidth)) + 50;
 
+        if (this.replayIndex !== null) {
+            maxIdx = Math.min(maxIdx, this.replayIndex);
+        }
+
         minIdx = Math.max(0, Math.min(this.bars.length - 1, minIdx));
         maxIdx = Math.max(0, Math.min(this.bars.length - 1, maxIdx));
 
         if (minIdx > maxIdx) {
             minIdx = 0;
             maxIdx = this.bars.length - 1;
+        }
+
+        let scaleY = 1.0;
+        if (this._revealAnim) {
+            const elapsed = Date.now() - this._revealAnim.startTime;
+            if (elapsed < this._revealAnim.durationMs) {
+                scaleY = elapsed / this._revealAnim.durationMs;
+            } else {
+                this._revealAnim = null;
+            }
         }
 
         for (let i = minIdx; i <= maxIdx; i++) {
@@ -1679,14 +2279,37 @@ class OrderFlowChart {
             const close = Number(bar.close);
 
             if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close)) continue;
+            // Defensive: drop structurally invalid candles instead of letting
+            // them render as giant bars (open/close outside high/low range).
+            if (high < Math.max(open, close)) continue;
+            if (low > Math.min(open, close)) continue;
+            if (high < low) continue;
+
+            // Pathological flat sequence (Dukascopy gap-fill) -> excluded from
+            // the display sequence entirely (zero width, no band). The raw bar
+            // stays in place so chronology and real timestamps are preserved;
+            // isolated quiet candles (gap flag absent/false) render normally.
+            if (bar.gap) {
+                continue;
+            }
 
             const x = this.barToX(i);
             const w = Math.max(1, this.viewport.pixelsPerBar - 2);
 
+            let renderClose = close;
+            let renderHigh = high;
+            let renderLow = low;
+
+            if (this._revealAnim && this._revealAnim.barIdx === i) {
+                renderClose = open + (close - open) * scaleY;
+                renderHigh = open + (high - open) * scaleY;
+                renderLow = open + (low - open) * scaleY;
+            }
+
             const yOpen = this.priceToY(open);
-            const yClose = this.priceToY(close);
-            const yHigh = this.priceToY(high);
-            const yLow = this.priceToY(low);
+            const yClose = this.priceToY(renderClose);
+            const yHigh = this.priceToY(renderHigh);
+            const yLow = this.priceToY(renderLow);
 
             if (isNaN(x) || isNaN(yOpen) || isNaN(yClose) || isNaN(yHigh) || isNaN(yLow)) continue;
 
@@ -1706,10 +2329,19 @@ class OrderFlowChart {
         }
     }
 
+    _isGapBar(barOrIndex) {
+        const b = typeof barOrIndex === 'number' ? this.bars[barOrIndex] : barOrIndex;
+        return !!(b && b.gap);
+    }
+
     drawOverlayIndicators() {
         const overlays = this.indicators.indicators.filter(i => i.style.pane === 'overlay');
         const minIdx = Math.max(0, Math.floor(this.xToBar(0)));
-        const maxIdx = Math.min(this.bars.length - 1, Math.ceil(this.xToBar(this.plotWidth)));
+        let maxIdx = Math.min(this.bars.length - 1, Math.ceil(this.xToBar(this.plotWidth)));
+        if (this.replayIndex !== null && this.replayIndex !== undefined) {
+            maxIdx = Math.min(maxIdx, this.replayIndex);
+        }
+        if (minIdx > maxIdx) return;
 
         overlays.forEach(ind => {
             const series = ind.outputs.value;
@@ -1721,6 +2353,15 @@ class OrderFlowChart {
             
             let first = true;
             for (let i = minIdx; i <= maxIdx; i++) {
+                const bar = this.bars[i];
+                if (bar && bar.gap) {
+                    // Break the indicator line across a data gap: end the
+                    // current segment so no fake value is connected through.
+                    this.ctx.stroke();
+                    this.ctx.beginPath();
+                    first = true;
+                    continue;
+                }
                 const val = series[i];
                 if (val !== null && val !== undefined) {
                     const x = this.barToX(i);
@@ -1740,7 +2381,11 @@ class OrderFlowChart {
     drawSubpaneIndicators() {
         const subList = this.subpanes;
         const minIdx = Math.max(0, Math.floor(this.xToBar(0)));
-        const maxIdx = Math.min(this.bars.length - 1, Math.ceil(this.xToBar(this.plotWidth)));
+        let maxIdx = Math.min(this.bars.length - 1, Math.ceil(this.xToBar(this.plotWidth)));
+        if (this.replayIndex !== null && this.replayIndex !== undefined) {
+            maxIdx = Math.min(maxIdx, this.replayIndex);
+        }
+        if (minIdx > maxIdx) return;
 
         let currentYStart = this.mainPlotHeight;
 
@@ -1835,6 +2480,12 @@ class OrderFlowChart {
                     this.ctx.beginPath();
                     let first = true;
                     for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) {
+                            this.ctx.stroke();
+                            this.ctx.beginPath();
+                            first = true;
+                            continue;
+                        }
                         const v = ind.outputs.macd[i];
                         if (v !== null) {
                             const x = this.barToX(i);
@@ -1851,6 +2502,12 @@ class OrderFlowChart {
                     this.ctx.beginPath();
                     first = true;
                     for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) {
+                            this.ctx.stroke();
+                            this.ctx.beginPath();
+                            first = true;
+                            continue;
+                        }
                         const v = ind.outputs.signal[i];
                         if (v !== null) {
                             const x = this.barToX(i);
@@ -1863,6 +2520,7 @@ class OrderFlowChart {
 
                     // Histogram Columns
                     for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) continue;
                         const v = ind.outputs.histogram[i];
                         if (v !== null) {
                             const x = this.barToX(i);
@@ -1875,6 +2533,7 @@ class OrderFlowChart {
                     }
                 } else if (ind.type === 'volume') {
                     for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) continue;
                         const v = series[i];
                         if (v !== null) {
                             const x = this.barToX(i);
@@ -1894,6 +2553,12 @@ class OrderFlowChart {
                     this.ctx.beginPath();
                     let first = true;
                     for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) {
+                            this.ctx.stroke();
+                            this.ctx.beginPath();
+                            first = true;
+                            continue;
+                        }
                         const v = series[i];
                         if (v !== null && v !== undefined) {
                             const x = this.barToX(i);
@@ -1937,57 +2602,81 @@ class OrderFlowChart {
     }
 
     drawCrosshairs() {
-        if (this.crosshairX === 0 && this.crosshairY === 0) return;
+        // Only render while the cursor is inside the chart canvas and no
+        // drag interaction (pan/draw/order-line) is in progress.
+        if (!this.crosshairActive) return;
+        if (this.interactionState !== 'Idle') return;
+        if (this.crosshairX < 0 || this.crosshairY < 0) return;
         if (this.crosshairX > this.plotWidth || this.crosshairY > this.mainPlotHeight) return;
+        if (!this.bars || this.bars.length === 0) return;
 
+        const ctx = this.ctx;
+        const subTotal = this.subpanes.length * this.subpaneHeight;
+        const fullPlotHeight = this.mainPlotHeight + subTotal;
+
+        // Snap the VERTICAL crosshair to the nearest bar center (TradingView
+        // magnet behavior) so the time label maps to an exact candle.
         const nearestBarIdx = Math.max(0, Math.min(this.bars.length - 1, Math.round(this.xToBar(this.crosshairX))));
         const snappedX = this.barToX(nearestBarIdx);
+        // Horizontal line stays freely movable for precise price inspection.
         const snappedY = this.crosshairY;
 
-        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
-        this.ctx.lineWidth = 1.0;
-        this.ctx.setLineDash([4, 4]);
+        // Subtle modern dashed lines — visible but non-obstructive.
+        ctx.save();
+        ctx.strokeStyle = 'rgba(150, 165, 196, 0.35)';
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(snappedX, 0);
+        ctx.lineTo(snappedX, fullPlotHeight);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, snappedY);
+        ctx.lineTo(this.plotWidth, snappedY);
+        ctx.stroke();
+        ctx.restore();
 
-        this.ctx.beginPath();
-        this.ctx.moveTo(snappedX, 0);
-        this.ctx.lineTo(snappedX, this.mainPlotHeight + (this.subpanes.length * this.subpaneHeight));
-        this.ctx.stroke();
-
-        this.ctx.beginPath();
-        this.ctx.moveTo(0, snappedY);
-        this.ctx.lineTo(this.plotWidth, snappedY);
-        this.ctx.stroke();
-
-        this.ctx.setLineDash([]);
-
+        // ---- Right-side PRICE pill (aligns with horizontal crosshair) ----
         const price = this.yToPrice(snappedY);
-        const digits = this.symbol === 'USDJPY' ? 2 : 4;
+        const digits = this.priceDigits();
+        const priceText = price.toFixed(digits);
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        const priceW = ctx.measureText(priceText).width;
+        const priceH = 16;
+        const pillX = this.plotWidth;
+        let pillY = snappedY - priceH / 2;
+        pillY = Math.max(0, Math.min(this.mainPlotHeight - priceH, pillY));
 
-        this.ctx.fillStyle = '#2563eb';
-        this.ctx.fillRect(this.plotWidth, snappedY - 9, this.viewport.rightAxisWidth, 18);
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.font = '10px monospace';
-        this.ctx.textAlign = 'left';
-        this.ctx.textBaseline = 'middle';
-        this.ctx.fillText(price.toFixed(digits), this.plotWidth + 5, snappedY);
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.95)';
+        ctx.fillRect(pillX, pillY, this.viewport.rightAxisWidth, priceH);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(priceText, pillX + this.viewport.rightAxisWidth / 2, pillY + priceH / 2 + 0.5);
 
-        const bar = this.bars[nearestBarIdx];
-        if (bar) {
-            this.ctx.fillStyle = '#2563eb';
-            const labelWidth = this.ctx.measureText(bar.timestamp).width;
-            const fullTotalHeight = this.mainPlotHeight + (this.subpanes.length * this.subpaneHeight);
-            this.ctx.fillRect(snappedX - labelWidth / 2 - 5, fullTotalHeight, labelWidth + 10, this.viewport.bottomAxisHeight);
-            this.ctx.fillStyle = '#ffffff';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText(bar.timestamp, snappedX, fullTotalHeight + this.viewport.bottomAxisHeight / 2);
-        }
+        // ---- Bottom TIME pill (aligns with vertical crosshair) ----
+        const tLabel = this.crosshairTimeLabel(nearestBarIdx);
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        const tW = ctx.measureText(tLabel).width;
+        const tH = this.viewport.bottomAxisHeight;
+        let tx = snappedX - tW / 2 - 4;
+        tx = Math.max(2, Math.min(this.plotWidth - tW - 10, tx));
+
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.95)';
+        ctx.fillRect(tx, fullPlotHeight, tW + 8, tH);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tLabel, tx + (tW + 8) / 2, fullPlotHeight + tH / 2);
+
+        ctx.restore();
     }
 
     drawPriceAxis() {
         const fullTotalHeight = this.mainPlotHeight + (this.subpanes.length * this.subpaneHeight);
-        
+
         this.ctx.fillStyle = '#0e111a';
-        this.ctx.fillRect(this.plotWidth, 0, this.viewport.rightAxisWidth, this.mainPlotHeight);
+        this.ctx.fillRect(this.plotWidth, 0, this.viewport.rightAxisWidth, fullTotalHeight);
 
         this.ctx.strokeStyle = '#1e293b';
         this.ctx.lineWidth = 1.0;
@@ -1998,41 +2687,64 @@ class OrderFlowChart {
 
         const minPrice = this.yToPrice(this.mainPlotHeight);
         const maxPrice = this.yToPrice(0);
-        const priceRange = maxPrice - minPrice;
+        const step = this.nicePriceStep(minPrice, maxPrice);
+        const digits = this.priceDigits();
+        const axisRightX = this.plotWidth + 6;
 
-        const targetLinesCount = 8;
-        const rawStep = priceRange / targetLinesCount;
-        const orderOfMagnitude = Math.pow(10, Math.floor(Math.log10(rawStep || 0.001)));
-        const normalizedStep = (rawStep / orderOfMagnitude) || 1.0;
-        let multiplier = 1;
-        if (normalizedStep < 1.5) multiplier = 1;
-        else if (normalizedStep < 3.5) multiplier = 2;
-        else if (normalizedStep < 7.5) multiplier = 5;
-        else multiplier = 10;
-        const step = multiplier * orderOfMagnitude;
-
-        const digits = this.symbol === 'USDJPY' ? 2 : 4;
-        this.ctx.fillStyle = '#94a3b8';
-        this.ctx.font = '10px monospace';
-        this.ctx.textAlign = 'left';
+        this.ctx.textAlign = 'right';
         this.ctx.textBaseline = 'middle';
 
         const firstLinePrice = Math.ceil(minPrice / step) * step;
         for (let p = firstLinePrice; p <= maxPrice; p += step) {
             const y = this.priceToY(p);
-            if (y > 0 && y < this.mainPlotHeight) {
-                this.ctx.fillText(p.toFixed(digits), this.plotWidth + 5, y);
-            }
+            if (y < 8 || y > this.mainPlotHeight - 8) continue;
+
+            // Pip-style: larger main figures + smaller last digit.
+            const full = p.toFixed(digits);
+            const main = full.slice(0, -1);
+            const pip = full.slice(-1);
+
+            this.ctx.font = '400 11px "JetBrains Mono", monospace';
+            this.ctx.fillStyle = '#94a3b8';
+            const mainW = this.ctx.measureText(main).width;
+            this.ctx.fillText(main, axisRightX - this.ctx.measureText(pip).width - 4, y);
+
+            this.ctx.font = '400 8px "JetBrains Mono", monospace';
+            this.ctx.fillStyle = '#64748b';
+            this.ctx.fillText(pip, axisRightX - 4, y + 1);
         }
 
+        // Active price: horizontal line + white price pill.
         if (this.bars.length > 0) {
-            const lastClose = this.bars[this.bars.length - 1].close;
+            const lastClose = Number(this.bars[this.bars.length - 1].close);
             const yClose = this.priceToY(lastClose);
-            if (yClose > 0 && yClose < this.mainPlotHeight) {
+            if (isFinite(yClose) && yClose > 0 && yClose < this.mainPlotHeight) {
+                this.ctx.strokeStyle = 'rgba(8, 153, 129, 0.55)';
+                this.ctx.lineWidth = 1.0;
+                this.ctx.beginPath();
+                this.ctx.moveTo(0, yClose);
+                this.ctx.lineTo(this.plotWidth, yClose);
+                this.ctx.stroke();
+
+                const full = lastClose.toFixed(digits);
+                const main = full.slice(0, -1);
+                const pip = full.slice(-1);
+                this.ctx.font = '600 11px "JetBrains Mono", monospace';
+                const mainW = this.ctx.measureText(main).width;
+                this.ctx.font = '600 8px "JetBrains Mono", monospace';
+                const pipW = this.ctx.measureText(pip).width;
+                const pillW = mainW + pipW + 10;
+                const pillX = this.plotWidth - 2;
+                const pillY = yClose - 8;
+
                 this.ctx.fillStyle = '#089981';
-                this.ctx.fillRect(this.plotWidth, yClose - 9, this.viewport.rightAxisWidth, 18);
+                this.ctx.fillRect(pillX - pillW, pillY, pillW, 16);
                 this.ctx.fillStyle = '#ffffff';
-                this.ctx.fillText(lastClose.toFixed(digits), this.plotWidth + 5, yClose);
+                this.ctx.font = '700 11px "JetBrains Mono", monospace';
+                this.ctx.textAlign = 'right';
+                this.ctx.fillText(main, pillX - pipW - 6, yClose);
+                this.ctx.font = '700 8px "JetBrains Mono", monospace';
+                this.ctx.fillText(pip, pillX - 6, yClose + 1);
             }
         }
     }
@@ -2050,41 +2762,52 @@ class OrderFlowChart {
         this.ctx.lineTo(this.viewport.chartWidth, fullTotalHeight);
         this.ctx.stroke();
 
+        if (!this.bars || this.bars.length === 0) return;
+
+        const indexInterval = this.axisIndexInterval();
+        const startSlot = Math.floor(this.slotAtX(0));
+        const endSlot = Math.ceil(this.slotAtX(this.plotWidth));
+        const clampedEndSlot = Math.max(0, Math.min(this.validBarCount - 1, endSlot));
+        const clampedStartSlot = Math.max(0, Math.min(this.validBarCount - 1, startSlot));
+        const spanMs = Math.max(1, this.barToTime(this.rawForDisplaySlot(clampedEndSlot)) - this.barToTime(this.rawForDisplaySlot(clampedStartSlot)));
+
         this.ctx.fillStyle = '#94a3b8';
-        this.ctx.font = '10px monospace';
+        this.ctx.font = '400 10px "JetBrains Mono", monospace';
         this.ctx.textAlign = 'center';
         this.ctx.textBaseline = 'middle';
+        const axisMidY = fullTotalHeight + this.viewport.bottomAxisHeight / 2;
 
-        let indexInterval = 10;
-        if (this.viewport.pixelsPerBar < 6) indexInterval = 50;
-        else if (this.viewport.pixelsPerBar < 12) indexInterval = 20;
-        else if (this.viewport.pixelsPerBar > 40) indexInterval = 5;
+        const firstSlot = Math.max(0, Math.ceil(startSlot / indexInterval) * indexInterval);
+        let prevLabelEndX = -Infinity;
 
-        const startIdx = Math.floor(this.xToBar(0));
-        const endIdx = Math.ceil(this.xToBar(this.plotWidth));
+        for (let slot = firstSlot; slot <= endSlot; slot += indexInterval) {
+            const x = this.barToX(this.rawForDisplaySlot(slot));
+            if (x < 8 || x > this.plotWidth - 8) continue;
 
-        for (let idx = startIdx - (startIdx % indexInterval); idx <= endIdx; idx += indexInterval) {
-            const x = this.barToX(idx);
-            if (x > 0 && x < this.plotWidth) {
-                const ts = this.barToTime(idx);
-                const barDate = new Date(ts);
-                let label = "";
-                if (!isNaN(barDate.getTime())) {
-                    const hrs = String(barDate.getHours()).padStart(2, '0');
-                    const mins = String(barDate.getMinutes()).padStart(2, '0');
-                    label = `${hrs}:${mins}`;
-                } else {
-                    label = String(idx);
-                }
-                this.ctx.fillText(label, x, fullTotalHeight + this.viewport.bottomAxisHeight / 2);
-            }
+            const label = this.formatTimeLabel(this.barToTime(this.rawForDisplaySlot(slot)), spanMs);
+            const labelW = this.ctx.measureText(label).width;
+            const halfW = labelW / 2;
+            if (x - halfW < prevLabelEndX) continue;
+
+            // Tick mark + label.
+            this.ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+            this.ctx.lineWidth = 1.0;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x, fullTotalHeight);
+            this.ctx.lineTo(x, fullTotalHeight + 4);
+            this.ctx.stroke();
+
+            this.ctx.fillStyle = '#94a3b8';
+            this.ctx.fillText(label, x, axisMidY);
+
+            prevLabelEndX = x + halfW + 8;
         }
     }
 
     drawHUD() {
         if (this.bars.length === 0) return;
         const lastBar = this.bars[this.bars.length - 1];
-        const digits = this.symbol === 'USDJPY' ? 2 : 4;
+        const digits = this.priceDigits();
         const isBullish = lastBar.close >= lastBar.open;
         const color = isBullish ? '#089981' : '#f23645';
 
@@ -2112,6 +2835,10 @@ class OrderFlowChart {
         if (!window.orderFlowChartInstance && document.getElementById('terminal-candlestick-chart')) {
             window.orderFlowChartInstance = new OrderFlowChart('terminal-candlestick-chart');
             console.log("Apex Core ChartEngine with Indicators initialized.");
+            // Start regime polling after chart loads
+            if (typeof window.startRegimePolling === 'function') {
+                window.startRegimePolling(10000);
+            }
         }
     }
     if (document.readyState === 'loading') {

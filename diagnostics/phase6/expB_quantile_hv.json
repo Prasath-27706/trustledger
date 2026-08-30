@@ -1,0 +1,476 @@
+{
+  "1m": {
+    "horizon": 5,
+    "n_train_rows": 179953,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 199947,
+        "TRENDING": 13278,
+        "TRENDING_pct": 6.64,
+        "RANGING": 86504,
+        "RANGING_pct": 43.26,
+        "HIGH_VOL": 100165,
+        "HIGH_VOL_pct": 50.1,
+        "majority_baseline": 0.501,
+        "quantile": 50.0,
+        "train_quantile_value": 0.7725
+      },
+      {
+        "n": 199947,
+        "TRENDING": 18559,
+        "TRENDING_pct": 9.28,
+        "RANGING": 101449,
+        "RANGING_pct": 50.74,
+        "HIGH_VOL": 79939,
+        "HIGH_VOL_pct": 39.98,
+        "majority_baseline": 0.5074,
+        "quantile": 60.0,
+        "train_quantile_value": 0.8624
+      },
+      {
+        "n": 199947,
+        "TRENDING": 22832,
+        "TRENDING_pct": 11.42,
+        "RANGING": 110807,
+        "RANGING_pct": 55.42,
+        "HIGH_VOL": 66308,
+        "HIGH_VOL_pct": 33.16,
+        "majority_baseline": 0.5542,
+        "quantile": 66.7,
+        "train_quantile_value": 0.9362
+      },
+      {
+        "n": 199947,
+        "TRENDING": 29109,
+        "TRENDING_pct": 14.56,
+        "RANGING": 121657,
+        "RANGING_pct": 60.84,
+        "HIGH_VOL": 49181,
+        "HIGH_VOL_pct": 24.6,
+        "majority_baseline": 0.6084,
+        "quantile": 75.0,
+        "train_quantile_value": 1.066
+      },
+      {
+        "n": 199947,
+        "TRENDING": 33575,
+        "TRENDING_pct": 16.79,
+        "RANGING": 127518,
+        "RANGING_pct": 63.78,
+        "HIGH_VOL": 38854,
+        "HIGH_VOL_pct": 19.43,
+        "majority_baseline": 0.6378,
+        "quantile": 80.0,
+        "train_quantile_value": 1.1864
+      },
+      {
+        "n": 199947,
+        "TRENDING": 43632,
+        "TRENDING_pct": 21.82,
+        "RANGING": 137760,
+        "RANGING_pct": 68.9,
+        "HIGH_VOL": 18555,
+        "HIGH_VOL_pct": 9.28,
+        "majority_baseline": 0.689,
+        "quantile": 90.0,
+        "train_quantile_value": 1.744
+      }
+    ]
+  },
+  "5m": {
+    "horizon": 10,
+    "n_train_rows": 179948,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 199942,
+        "TRENDING": 3929,
+        "TRENDING_pct": 1.97,
+        "RANGING": 96593,
+        "RANGING_pct": 48.31,
+        "HIGH_VOL": 99420,
+        "HIGH_VOL_pct": 49.72,
+        "majority_baseline": 0.4972,
+        "quantile": 50.0,
+        "train_quantile_value": 0.7294
+      },
+      {
+        "n": 199942,
+        "TRENDING": 6511,
+        "TRENDING_pct": 3.26,
+        "RANGING": 114212,
+        "RANGING_pct": 57.12,
+        "HIGH_VOL": 79219,
+        "HIGH_VOL_pct": 39.62,
+        "majority_baseline": 0.5712,
+        "quantile": 60.0,
+        "train_quantile_value": 0.8195
+      },
+      {
+        "n": 199942,
+        "TRENDING": 8698,
+        "TRENDING_pct": 4.35,
+        "RANGING": 125334,
+        "RANGING_pct": 62.69,
+        "HIGH_VOL": 65910,
+        "HIGH_VOL_pct": 32.96,
+        "majority_baseline": 0.6269,
+        "quantile": 66.7,
+        "train_quantile_value": 0.8893
+      },
+      {
+        "n": 199942,
+        "TRENDING": 12292,
+        "TRENDING_pct": 6.15,
+        "RANGING": 138345,
+        "RANGING_pct": 69.19,
+        "HIGH_VOL": 49305,
+        "HIGH_VOL_pct": 24.66,
+        "majority_baseline": 0.6919,
+        "quantile": 75.0,
+        "train_quantile_value": 0.9991
+      },
+      {
+        "n": 199942,
+        "TRENDING": 14962,
+        "TRENDING_pct": 7.48,
+        "RANGING": 145539,
+        "RANGING_pct": 72.79,
+        "HIGH_VOL": 39441,
+        "HIGH_VOL_pct": 19.73,
+        "majority_baseline": 0.7279,
+        "quantile": 80.0,
+        "train_quantile_value": 1.0865
+      },
+      {
+        "n": 199942,
+        "TRENDING": 21616,
+        "TRENDING_pct": 10.81,
+        "RANGING": 158622,
+        "RANGING_pct": 79.33,
+        "HIGH_VOL": 19704,
+        "HIGH_VOL_pct": 9.85,
+        "majority_baseline": 0.7933,
+        "quantile": 90.0,
+        "train_quantile_value": 1.3825
+      }
+    ]
+  },
+  "15m": {
+    "horizon": 10,
+    "n_train_rows": 179948,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 199942,
+        "TRENDING": 6439,
+        "TRENDING_pct": 3.22,
+        "RANGING": 93362,
+        "RANGING_pct": 46.69,
+        "HIGH_VOL": 100141,
+        "HIGH_VOL_pct": 50.09,
+        "majority_baseline": 0.5009,
+        "quantile": 50.0,
+        "train_quantile_value": 0.7669
+      },
+      {
+        "n": 199942,
+        "TRENDING": 9788,
+        "TRENDING_pct": 4.9,
+        "RANGING": 110193,
+        "RANGING_pct": 55.11,
+        "HIGH_VOL": 79961,
+        "HIGH_VOL_pct": 39.99,
+        "majority_baseline": 0.5511,
+        "quantile": 60.0,
+        "train_quantile_value": 0.8851
+      },
+      {
+        "n": 199942,
+        "TRENDING": 12579,
+        "TRENDING_pct": 6.29,
+        "RANGING": 120775,
+        "RANGING_pct": 60.41,
+        "HIGH_VOL": 66588,
+        "HIGH_VOL_pct": 33.3,
+        "majority_baseline": 0.6041,
+        "quantile": 66.7,
+        "train_quantile_value": 0.9804
+      },
+      {
+        "n": 199942,
+        "TRENDING": 16848,
+        "TRENDING_pct": 8.43,
+        "RANGING": 133304,
+        "RANGING_pct": 66.67,
+        "HIGH_VOL": 49790,
+        "HIGH_VOL_pct": 24.9,
+        "majority_baseline": 0.6667,
+        "quantile": 75.0,
+        "train_quantile_value": 1.1352
+      },
+      {
+        "n": 199942,
+        "TRENDING": 19938,
+        "TRENDING_pct": 9.97,
+        "RANGING": 140275,
+        "RANGING_pct": 70.16,
+        "HIGH_VOL": 39729,
+        "HIGH_VOL_pct": 19.87,
+        "majority_baseline": 0.7016,
+        "quantile": 80.0,
+        "train_quantile_value": 1.2569
+      },
+      {
+        "n": 199942,
+        "TRENDING": 27929,
+        "TRENDING_pct": 13.97,
+        "RANGING": 152332,
+        "RANGING_pct": 76.19,
+        "HIGH_VOL": 19681,
+        "HIGH_VOL_pct": 9.84,
+        "majority_baseline": 0.7619,
+        "quantile": 90.0,
+        "train_quantile_value": 1.6974
+      }
+    ]
+  },
+  "1H": {
+    "horizon": 10,
+    "n_train_rows": 144986,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 161095,
+        "TRENDING": 11812,
+        "TRENDING_pct": 7.33,
+        "RANGING": 68594,
+        "RANGING_pct": 42.58,
+        "HIGH_VOL": 80689,
+        "HIGH_VOL_pct": 50.09,
+        "majority_baseline": 0.5009,
+        "quantile": 50.0,
+        "train_quantile_value": 1.0184
+      },
+      {
+        "n": 161095,
+        "TRENDING": 15877,
+        "TRENDING_pct": 9.86,
+        "RANGING": 80558,
+        "RANGING_pct": 50.01,
+        "HIGH_VOL": 64660,
+        "HIGH_VOL_pct": 40.14,
+        "majority_baseline": 0.5001,
+        "quantile": 60.0,
+        "train_quantile_value": 1.2396
+      },
+      {
+        "n": 161095,
+        "TRENDING": 19150,
+        "TRENDING_pct": 11.89,
+        "RANGING": 87952,
+        "RANGING_pct": 54.6,
+        "HIGH_VOL": 53993,
+        "HIGH_VOL_pct": 33.52,
+        "majority_baseline": 0.546,
+        "quantile": 66.7,
+        "train_quantile_value": 1.4163
+      },
+      {
+        "n": 161095,
+        "TRENDING": 23890,
+        "TRENDING_pct": 14.83,
+        "RANGING": 96674,
+        "RANGING_pct": 60.01,
+        "HIGH_VOL": 40531,
+        "HIGH_VOL_pct": 25.16,
+        "majority_baseline": 0.6001,
+        "quantile": 75.0,
+        "train_quantile_value": 1.7134
+      },
+      {
+        "n": 161095,
+        "TRENDING": 27167,
+        "TRENDING_pct": 16.86,
+        "RANGING": 101384,
+        "RANGING_pct": 62.93,
+        "HIGH_VOL": 32544,
+        "HIGH_VOL_pct": 20.2,
+        "majority_baseline": 0.6293,
+        "quantile": 80.0,
+        "train_quantile_value": 1.9573
+      },
+      {
+        "n": 161095,
+        "TRENDING": 35166,
+        "TRENDING_pct": 21.83,
+        "RANGING": 109585,
+        "RANGING_pct": 68.03,
+        "HIGH_VOL": 16344,
+        "HIGH_VOL_pct": 10.15,
+        "majority_baseline": 0.6803,
+        "quantile": 90.0,
+        "train_quantile_value": 2.9392
+      }
+    ]
+  },
+  "4H": {
+    "horizon": 10,
+    "n_train_rows": 35862,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 39846,
+        "TRENDING": 4745,
+        "TRENDING_pct": 11.91,
+        "RANGING": 15180,
+        "RANGING_pct": 38.1,
+        "HIGH_VOL": 19921,
+        "HIGH_VOL_pct": 49.99,
+        "majority_baseline": 0.4999,
+        "quantile": 50.0,
+        "train_quantile_value": 1.1099
+      },
+      {
+        "n": 39846,
+        "TRENDING": 6026,
+        "TRENDING_pct": 15.12,
+        "RANGING": 17882,
+        "RANGING_pct": 44.88,
+        "HIGH_VOL": 15938,
+        "HIGH_VOL_pct": 40.0,
+        "majority_baseline": 0.4488,
+        "quantile": 60.0,
+        "train_quantile_value": 1.2528
+      },
+      {
+        "n": 39846,
+        "TRENDING": 6959,
+        "TRENDING_pct": 17.46,
+        "RANGING": 19549,
+        "RANGING_pct": 49.06,
+        "HIGH_VOL": 13338,
+        "HIGH_VOL_pct": 33.47,
+        "majority_baseline": 0.4906,
+        "quantile": 66.7,
+        "train_quantile_value": 1.3614
+      },
+      {
+        "n": 39846,
+        "TRENDING": 8264,
+        "TRENDING_pct": 20.74,
+        "RANGING": 21577,
+        "RANGING_pct": 54.15,
+        "HIGH_VOL": 10005,
+        "HIGH_VOL_pct": 25.11,
+        "majority_baseline": 0.5415,
+        "quantile": 75.0,
+        "train_quantile_value": 1.5276
+      },
+      {
+        "n": 39846,
+        "TRENDING": 9113,
+        "TRENDING_pct": 22.87,
+        "RANGING": 22725,
+        "RANGING_pct": 57.03,
+        "HIGH_VOL": 8008,
+        "HIGH_VOL_pct": 20.1,
+        "majority_baseline": 0.5703,
+        "quantile": 80.0,
+        "train_quantile_value": 1.6511
+      },
+      {
+        "n": 39846,
+        "TRENDING": 11160,
+        "TRENDING_pct": 28.01,
+        "RANGING": 24659,
+        "RANGING_pct": 61.89,
+        "HIGH_VOL": 4027,
+        "HIGH_VOL_pct": 10.11,
+        "majority_baseline": 0.6189,
+        "quantile": 90.0,
+        "train_quantile_value": 2.0275
+      }
+    ]
+  },
+  "1D": {
+    "horizon": 10,
+    "n_train_rows": 5079,
+    "note": "quantile estimated on walk-forward training region only",
+    "sweep": [
+      {
+        "n": 5643,
+        "TRENDING": 235,
+        "TRENDING_pct": 4.16,
+        "RANGING": 2579,
+        "RANGING_pct": 45.7,
+        "HIGH_VOL": 2829,
+        "HIGH_VOL_pct": 50.13,
+        "majority_baseline": 0.5013,
+        "quantile": 50.0,
+        "train_quantile_value": 1.0125
+      },
+      {
+        "n": 5643,
+        "TRENDING": 349,
+        "TRENDING_pct": 6.18,
+        "RANGING": 3047,
+        "RANGING_pct": 54.0,
+        "HIGH_VOL": 2247,
+        "HIGH_VOL_pct": 39.82,
+        "majority_baseline": 0.54,
+        "quantile": 60.0,
+        "train_quantile_value": 1.1108
+      },
+      {
+        "n": 5643,
+        "TRENDING": 458,
+        "TRENDING_pct": 8.12,
+        "RANGING": 3322,
+        "RANGING_pct": 58.87,
+        "HIGH_VOL": 1863,
+        "HIGH_VOL_pct": 33.01,
+        "majority_baseline": 0.5887,
+        "quantile": 66.7,
+        "train_quantile_value": 1.1812
+      },
+      {
+        "n": 5643,
+        "TRENDING": 633,
+        "TRENDING_pct": 11.22,
+        "RANGING": 3614,
+        "RANGING_pct": 64.04,
+        "HIGH_VOL": 1396,
+        "HIGH_VOL_pct": 24.74,
+        "majority_baseline": 0.6404,
+        "quantile": 75.0,
+        "train_quantile_value": 1.3031
+      },
+      {
+        "n": 5643,
+        "TRENDING": 760,
+        "TRENDING_pct": 13.47,
+        "RANGING": 3764,
+        "RANGING_pct": 66.7,
+        "HIGH_VOL": 1119,
+        "HIGH_VOL_pct": 19.83,
+        "majority_baseline": 0.667,
+        "quantile": 80.0,
+        "train_quantile_value": 1.3786
+      },
+      {
+        "n": 5643,
+        "TRENDING": 1010,
+        "TRENDING_pct": 17.9,
+        "RANGING": 4073,
+        "RANGING_pct": 72.18,
+        "HIGH_VOL": 560,
+        "HIGH_VOL_pct": 9.92,
+        "majority_baseline": 0.7218,
+        "quantile": 90.0,
+        "train_quantile_value": 1.6363
+      }
+    ]
+  }
+}

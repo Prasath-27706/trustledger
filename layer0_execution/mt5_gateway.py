@@ -26,10 +26,10 @@ class MT5ExecutionGateway:
         size: float,
         stop_loss: Optional[float] = None,
         take_profit: Optional[float] = None
-    ) -> bool:
+    ) -> Optional[int]:
         """
         Sends an order routing request to the MT5 REST bridge.
-        Returns True if the order was executed successfully on MT5, False otherwise.
+        Returns the MT5 ticket as an int if the order executed successfully, None otherwise.
         """
         url = f"{self.bridge_url}/order"
         payload = {
@@ -45,18 +45,18 @@ class MT5ExecutionGateway:
             response = requests.post(url, json=payload, timeout=8)
             if response.status_code == 200:
                 data = response.json()
-                ok = data.get("status") == "success"
-                if ok:
-                    logger.info(f"MT5 order placed. Ticket: {data.get('ticket')}")
+                if data.get("status") == "success":
+                    ticket = data.get("ticket")
+                    logger.info(f"MT5 order placed. Ticket: {ticket}")
+                    return int(ticket) if ticket is not None else None
                 else:
                     logger.error(f"MT5 order rejected: {data.get('reason')}")
-                return ok
             else:
                 logger.error(f"MT5 bridge returned non-200 on order: {response.status_code}")
         except Exception as e:
             logger.error(f"Failed to submit order to MT5 bridge: {e}")
 
-        return False
+        return None
 
     def close_position(self, account_id: str, instrument: str) -> bool:
         """

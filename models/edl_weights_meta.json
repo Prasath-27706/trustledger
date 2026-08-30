@@ -1,0 +1,10 @@
+{
+  "input_dim": 5,
+  "hidden_dim": 32,
+  "num_classes": 3,
+  "training_samples": 8703221,
+  "val_samples": 967025,
+  "best_epoch": 21,
+  "best_val_acc": 0.9998800444662754,
+  "device": "cuda"
+}

@@ -5,6 +5,7 @@ Runs inside the Wine container or Windows environment to bridge HTTP requests to
 import os
 import sys
 import logging
+import threading
 from typing import Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -28,21 +29,175 @@ except ImportError:
     logger.warning("MetaTrader5 library not found. Starting in Mock/Simulation mode.")
 
 
+_mt5_lock = None
+_mt5_connected = False
+
+
+def _ensure_mt5() -> bool:
+    """
+    Thread-safe check/repair of the MT5 terminal connection.
+
+    Returns True if the terminal is reachable right now. If initialize() was
+    never attempted, or the terminal dropped, it retries synchronously so the
+    bridge heals itself the moment the MT5 terminal comes back up.
+    """
+    global _mt5_connected
+    if not MT5_AVAILABLE:
+        return False
+    if _mt5_lock is None:
+        return _mt5_connected
+    with _mt5_lock:
+        try:
+            if _mt5_connected:
+                # Cheap liveness probe — if account_info is None the terminal dropped.
+                if mt5.account_info() is not None:
+                    return True
+                logger.warning("MT5 terminal connection lost; reconnecting...")
+                _mt5_connected = False
+            if mt5.initialize():
+                _mt5_connected = True
+                logger.info("Connected to MT5 terminal successfully.")
+                return True
+            logger.warning(f"MT5 terminal not ready yet: {mt5.last_error()}")
+        except Exception as exc:
+            logger.warning(f"MT5 ensure error: {exc}")
+        return False
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _mt5_lock
     if MT5_AVAILABLE:
-        # Initialize connection to MT5 terminal
-        if not mt5.initialize():
-            logger.error(f"MT5 terminal initialization failed: {mt5.last_error()}")
-        else:
-            logger.info("Connected to MT5 terminal successfully.")
+        _mt5_lock = threading.Lock()
+        _ensure_mt5()
     yield
     if MT5_AVAILABLE:
-        mt5.shutdown()
+        with _mt5_lock:
+            mt5.shutdown()
+            _mt5_connected = False
         logger.info("Disconnected from MT5 terminal.")
 
 
 app = FastAPI(title="TrustLedger MT5 REST Bridge", version="1.0.0", lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    """
+    Liveness endpoint. The API's bridge probe and the watchdog use this to
+    decide whether the MT5 terminal is actually connected (not just the HTTP
+    server being up).
+    """
+    return {
+        "status": "ok",
+        "mt5_available": MT5_AVAILABLE,
+        "terminal_connected": _ensure_mt5(),
+    }
+
+
+# --- Symbol resolution ---
+
+# Common display-name aliases mapped to base instrument names.  These are
+# broker-agnostic: the resolver matches the *base* against the live symbol
+# list of the connected account, so any suffix convention (".m", ".std",
+# ".Cash", plain) is handled automatically.
+COMMON_ALIASES = {
+    "US30": "US30",
+    "DJ30": "US30",
+    "DOW": "US30",
+    "SPX500": "US500",
+    "SP500": "US500",
+    "S&P500": "US500",
+    "NAS100": "US100",
+    "NDQ": "US100",
+    "NASDAQ": "US100",
+    "GER40": "DE40",
+    "GERMAN40": "DE40",
+    "UK100": "UK100",
+    "FTSE100": "UK100",
+    "JP225": "JP225",
+    "NIKKEI": "JP225",
+    "WTI": "WTI",
+    "XAUUSD": "XAUUSD",
+    "GOLD": "XAUUSD",
+    "XAGUSD": "XAGUSD",
+    "SILVER": "XAGUSD",
+}
+
+_symbol_cache = {"names": None, "ts": 0.0}
+
+
+def _live_symbol_names() -> list:
+    """Live symbol list of the connected account, cached for ~5 seconds."""
+    import time
+    now = time.time()
+    if _symbol_cache["names"] is None or now - _symbol_cache["ts"] > 5.0:
+        names = []
+        if MT5_AVAILABLE and _ensure_mt5():
+            syms = mt5.symbols_get()
+            if syms is not None:
+                names = [s.name for s in syms]
+        _symbol_cache["names"] = names
+        _symbol_cache["ts"] = now
+    return _symbol_cache["names"]
+
+
+def _base_name(name: str) -> str:
+    """Strip a broker suffix: 'EURUSD.m' -> 'EURUSD', 'US30.std' -> 'US30'."""
+    return name.split(".")[0].upper()
+
+
+def resolve_symbol(requested: str) -> str:
+    """
+    Resolve an arbitrary requested symbol name against the LIVE symbol list
+    of the connected account.  Data-driven: works for any broker/account
+    without hardcoding suffix conventions.
+
+    1. Exact (case-insensitive) match.
+    2. Base-name match (requested base equals a live symbol's base).
+    3. Common-alias expansion, then base-name match.
+    4. Fallback: return the requested symbol untouched.
+    """
+    req = (requested or "").strip()
+    if not req:
+        return requested
+    req_upper = req.upper()
+
+    live = _live_symbol_names()
+    if not live:
+        return requested
+
+    # 1. Exact (case-insensitive) match.
+    for name in live:
+        if name.upper() == req_upper:
+            return name
+
+    # 2. Base-name match (requested symbol may already carry no suffix).
+    req_base = _base_name(req)
+    candidates = []
+    for name in live:
+        if _base_name(name) == req_base:
+            candidates.append(name)
+    if candidates:
+        # Prefer the exact case-insensitive match if present, else the first.
+        for name in candidates:
+            if name.upper() == req_upper:
+                return name
+        return candidates[0]
+
+    # 3. Common-alias expansion.
+    alias = COMMON_ALIASES.get(req_upper)
+    if alias:
+        alias_upper = alias.upper()
+        for name in live:
+            if _base_name(name) == alias_upper:
+                return name
+        for name in live:
+            if name.upper() == alias_upper:
+                return name
+
+    # 4. Fallback.
+    return requested
 
 
 # --- Schemas ---
@@ -93,9 +248,9 @@ def connect_mt5(payload: ConnectPayload):
     except ValueError:
         raise HTTPException(status_code=400, detail="Account ID must be numeric.")
 
-    # Try logging in
-    if not mt5.initialize():
-        raise HTTPException(status_code=500, detail=f"MT5 terminal initialization failed: {mt5.last_error()}")
+    # Ensure the terminal is reachable, then attempt the login.
+    if not _ensure_mt5():
+        raise HTTPException(status_code=503, detail=f"MT5 terminal not connected: {mt5.last_error() if MT5_AVAILABLE else 'library unavailable'}")
 
     login_success = mt5.login(login=acc_id, password=payload.password, server=payload.server)
     if not login_success:
@@ -125,6 +280,9 @@ def get_account(account_id: str):
             "open_positions": {"EURUSD": 0.1}
         }
 
+    if not _ensure_mt5():
+        raise HTTPException(status_code=503, detail="MT5 terminal not connected.")
+
     # Query active MT5 account info
     acc_info = mt5.account_info()
     if acc_info is None:
@@ -153,6 +311,28 @@ def get_account(account_id: str):
     }
 
 
+def _resolve_fill_mode(symbol: str) -> int:
+    """
+    Resolve the symbol's first supported order-filling mode.
+    filling_mode is a bitmask: bit0=FOK, bit1=IOC, bit2=RETURN.
+    Prefer FOK (fastest to guarantee) over IOC, and IOC over RETURN.
+    """
+    fill_mode = mt5.ORDER_FILLING_FOK
+    try:
+        sinfo = mt5.symbol_info(symbol)
+        if sinfo is not None:
+            mask = int(sinfo.filling_mode)
+            if mask & 1:
+                fill_mode = mt5.ORDER_FILLING_FOK
+            elif mask & 2:
+                fill_mode = mt5.ORDER_FILLING_IOC
+            elif mask & 4:
+                fill_mode = mt5.ORDER_FILLING_RETURN
+    except Exception:
+        pass
+    return fill_mode
+
+
 @app.post("/order")
 def place_order(payload: OrderPayload):
     """
@@ -170,6 +350,14 @@ def place_order(payload: OrderPayload):
     # Resolve order type
     order_type = mt5.ORDER_TYPE_BUY if payload.side.upper() == "BUY" else mt5.ORDER_TYPE_SELL
 
+    if not _ensure_mt5():
+        return {
+            "status": "failed",
+            "reason": "MT5 terminal not connected."
+        }
+
+    fill_mode = _resolve_fill_mode(payload.symbol)
+
     request = {
         "action": mt5.TRADE_ACTION_DEAL,
         "symbol": payload.symbol,
@@ -180,7 +368,7 @@ def place_order(payload: OrderPayload):
         "magic": 222007,
         "comment": "TrustLedger Execution Gate",
         "type_time": mt5.ORDER_TIME_GTC,
-        "type_filling": mt5.ORDER_FILLING_IOC,
+        "type_filling": fill_mode,
     }
 
     if payload.stop_loss:
@@ -212,10 +400,12 @@ def close_position(payload: ClosePayload):
         logger.info(f"Mocking position close for symbol: {payload.symbol}")
         return {"status": "success"}
 
+    if not _ensure_mt5():
+        return {"status": "failed", "reason": "MT5 terminal not connected."}
+
     positions = mt5.positions_get(symbol=payload.symbol)
     if not positions:
         return {"status": "success", "message": "No open positions found to close."}
-
     for pos in positions:
         # Send opposite order to close out the position deal
         close_type = mt5.ORDER_TYPE_SELL if pos.type == mt5.ORDER_TYPE_BUY else mt5.ORDER_TYPE_BUY
@@ -232,7 +422,7 @@ def close_position(payload: ClosePayload):
             "magic": 222007,
             "comment": "TrustLedger Emergency Close",
             "type_time": mt5.ORDER_TIME_GTC,
-            "type_filling": mt5.ORDER_FILLING_IOC,
+            "type_filling": _resolve_fill_mode(pos.symbol),
         }
         result = mt5.order_send(request)
         if result.retcode != mt5.TRADE_RETCODE_DONE:
@@ -252,6 +442,9 @@ def modify_position(payload: ModifyPayload):
     if not MT5_AVAILABLE:
         logger.info(f"Mocking modification for symbol: {payload.symbol}")
         return {"status": "success"}
+
+    if not _ensure_mt5():
+        return {"status": "failed", "reason": "MT5 terminal not connected."}
 
     positions = mt5.positions_get(symbol=payload.symbol)
     if not positions:
@@ -301,6 +494,50 @@ def get_symbols():
     }
 
 
+@app.get("/resolve")
+def resolve_mt5_symbol(symbol: str):
+    """
+    Resolve an arbitrary requested symbol name against the connected account's
+    live MT5 symbol list.  Data-driven, not hardcoded to any suffix format.
+    """
+    return {
+        "status": "success",
+        "requested": symbol,
+        "resolved": resolve_symbol(symbol),
+    }
+
+
+@app.get("/tick")
+def get_tick(symbol: str):
+    """
+    Returns the latest real tick for a symbol from the connected MT5 terminal.
+    """
+    if not MT5_AVAILABLE:
+        return {"status": "error", "message": "MetaTrader5 not available"}
+
+    if not _ensure_mt5():
+        return {"status": "error", "message": "MT5 terminal not connected"}
+
+    # Symbols must be added to the Market Watch before ticks are available.
+    symbol = resolve_symbol(symbol)
+    mt5.symbol_select(symbol, True)
+
+    from datetime import datetime, timezone
+    raw = mt5.symbol_info_tick(symbol)
+    if raw is None:
+        return {"status": "error", "message": f"No tick for {symbol}: {mt5.last_error()}"}
+
+    return {
+        "status": "success",
+        "symbol": symbol,
+        "time": int(raw.time),
+        "bid": float(raw.bid),
+        "ask": float(raw.ask),
+        "last": float(raw.last or raw.bid),
+        "volume": float(raw.volume or 0.0)
+    }
+
+
 @app.get("/history")
 def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
     """
@@ -328,6 +565,7 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
             '4H': ('60m', '3mo'),
             '4h': ('60m', '3mo'),
             'D': ('1d', '1y'),
+            '1D': ('1d', '1y'),
             '1d': ('1d', '1y')
         }
         yf_symbol = sym_map.get(symbol.upper(), f'{symbol.upper()}=X')
@@ -369,29 +607,8 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
         except Exception as err:
             logger.warning(f"Live market fetch failed for {symbol}: {err}")
 
-        # Emergency fallback if internet is completely offline
-        import random
-        from datetime import timedelta
-        bars = []
-        base_price = 1.0850
-        step = 0.0001
-        now = datetime.now(timezone.utc)
-        for i in range(count):
-            bar_time = now - timedelta(minutes=(count - i))
-            open_p = base_price
-            close_p = base_price + (random.random() - 0.5) * 2 * step
-            high_p = max(open_p, close_p) + random.random() * step
-            low_p = min(open_p, close_p) - random.random() * step
-            bars.append({
-                "timestamp": bar_time.strftime("%Y-%m-%d %H:%M:%S"),
-                "open": round(open_p, 5),
-                "high": round(high_p, 5),
-                "low": round(low_p, 5),
-                "close": round(close_p, 5),
-                "volume": 100
-            })
-            base_price = close_p
-        return {"status": "success", "symbol": symbol, "bars": bars}
+        # No synthetic fallback — return error so callers know data is unavailable
+        raise HTTPException(status_code=503, detail=f"MT5 terminal unavailable for {symbol}. Start MT5 or use local Parquet store.")
 
     # Map timeframe string to MT5 timeframe constants
     tf_map = {
@@ -401,10 +618,15 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
         "1H": mt5.TIMEFRAME_H1,
         "4H": mt5.TIMEFRAME_H4,
         "D": mt5.TIMEFRAME_D1,
+        "1D": mt5.TIMEFRAME_D1,
         "1d": mt5.TIMEFRAME_D1,
     }
     
     mt5_tf = tf_map.get(timeframe, mt5.TIMEFRAME_M1)
+
+    # Ensure the symbol is in the Market Watch so copy_rates succeeds.
+    symbol = resolve_symbol(symbol)
+    mt5.symbol_select(symbol, True)
 
     rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, count)
     if rates is None or len(rates) == 0:

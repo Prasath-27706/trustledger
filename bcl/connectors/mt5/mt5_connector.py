@@ -13,6 +13,8 @@ import time
 from datetime import datetime, timezone
 from typing import List, Optional
 
+import httpx
+
 from bcl.core.interfaces.ibroker_connector import IBrokerConnector
 from bcl.core.models.configuration import ConnectorConfiguration
 from bcl.core.models.connection import ConnectionStatus
@@ -46,6 +48,29 @@ class Mt5Connector(IBrokerConnector):
         self._streaming_active = False
         self._stream_thread: Optional[threading.Thread] = None
         self._sequence_counter = 0
+        self._bridge_url = "http://127.0.0.1:8001"
+        self._transport_mode = "package" if MT5_PACKAGE_AVAILABLE else "none"
+
+    def _bridge_base(self) -> str:
+        if self._config and self._config.bridge_url:
+            return self._config.bridge_url.rstrip("/")
+        return self._bridge_url
+
+    async def _bridge_get(self, path: str, timeout: float = 5.0) -> Optional[dict]:
+        """Perform an async HTTP GET against the MT5 REST bridge."""
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.get(f"{self._bridge_base()}{path}")
+                if r.status_code == 200:
+                    return r.json()
+        except Exception as err:
+            logger.warning(f"MT5 bridge GET {path} failed: {err}")
+        return None
+
+    async def _bridge_probe(self) -> bool:
+        """Verify the MT5 REST bridge is reachable and serving live data."""
+        data = await self._bridge_get("/symbols")
+        return bool(data and data.get("status") == "success" and data.get("symbols"))
 
     async def initialize(self, config: ConnectorConfiguration) -> bool:
         """Initialize driver with ConnectorConfiguration."""
@@ -70,8 +95,10 @@ class Mt5Connector(IBrokerConnector):
         self._status = ConnectionStatus.CONNECTING
         logger.info(f"Connecting to MT5 terminal (server: {self._config.server}, login: {self._config.login})...")
 
-        # Official MetaTrader5 package integration
         connected = False
+        self._transport_mode = "synthetic"
+
+        # 1. Preferred: official MetaTrader5 Python package (native/Windows or Wine Python)
         if MT5_PACKAGE_AVAILABLE:
             try:
                 init_kwargs = {}
@@ -89,14 +116,22 @@ class Mt5Connector(IBrokerConnector):
                             connected = True
                     else:
                         connected = True
+                    self._transport_mode = "package"
             except Exception as err:
-                logger.warning(f"MetaTrader5 package error during connect: {err}. Using transport fallback.")
+                logger.warning(f"MetaTrader5 package error during connect: {err}.")
 
+        # 2. Fallback: MT5 REST bridge (real terminal running under Wine/Windows)
         if not connected:
-            # Cross-platform fallback for testing environments without an active MT5 GUI client
-            logger.info("Using MT5 Cross-Platform Driver Transport.")
-            self._status = ConnectionStatus.AUTHENTICATING
-            connected = True
+            if await self._bridge_probe():
+                logger.info("Using MT5 REST Bridge transport (real terminal data).")
+                self._transport_mode = "bridge"
+                connected = True
+
+        # 3. No real transport available — fail instead of silently using synthetic data
+        if not connected:
+            logger.error("No live MT5 transport (package or bridge) reachable. Cannot connect.")
+            self._status = ConnectionStatus.DISCONNECTED
+            return False
 
         if connected:
             self._status = ConnectionStatus.CONNECTED
@@ -153,7 +188,15 @@ class Mt5Connector(IBrokerConnector):
         margin = 0.0
         free_margin = 10000.0
 
-        if MT5_PACKAGE_AVAILABLE and self.is_connected():
+        if self._transport_mode == "bridge":
+            data = await self._bridge_get(f"/account?account_id={account_id}")
+            if data and data.get("status") == "success":
+                account_id = str(data.get("account_id") or account_id)
+                balance = float(data.get("balance") or 0.0)
+                equity = float(data.get("equity") or 0.0)
+                currency = "USD"
+
+        elif MT5_PACKAGE_AVAILABLE and self.is_connected():
             try:
                 info = mt5.account_info()
                 if info:
@@ -181,11 +224,24 @@ class Mt5Connector(IBrokerConnector):
     async def get_symbols(self) -> List[Symbol]:
         """Fetch available symbols."""
         symbols = []
-        if MT5_PACKAGE_AVAILABLE and self.is_connected():
+        if self._transport_mode == "bridge":
+            data = await self._bridge_get("/symbols")
+            if data and data.get("status") == "success":
+                for name in data.get("symbols", []):
+                    symbols.append(Symbol(
+                        symbol_id=name,
+                        raw_symbol=name,
+                        base_currency="USD",
+                        quote_currency="USD",
+                        tick_size=0.00001,
+                        description=f"{name} Contract"
+                    ))
+
+        elif MT5_PACKAGE_AVAILABLE and self.is_connected():
             try:
                 raw_symbols = mt5.symbols_get()
                 if raw_symbols:
-                    for s in raw_symbols[:50]:
+                    for s in raw_symbols:
                         symbols.append(Symbol(
                             symbol_id=s.name,
                             raw_symbol=s.name,
@@ -236,8 +292,35 @@ class Mt5Connector(IBrokerConnector):
         return True
 
     async def get_historical_bars(self, symbol_id: str, timeframe: str = "1m", count: int = 1000) -> List[Bar]:
-        """Fetch historical candlestick bars from connected MT5 or live market feed."""
+        """Fetch historical candlestick bars from connected MT5 terminal."""
         bars: List[Bar] = []
+
+        if self._transport_mode == "bridge":
+            for candidate in self._resolve_bridge_symbol(symbol_id):
+                try:
+                    async with httpx.AsyncClient(timeout=15.0) as client:
+                        r = await client.get(
+                            f"{self._bridge_base()}/history",
+                            params={"symbol": candidate, "timeframe": timeframe, "count": count}
+                        )
+                        if r.status_code == 200:
+                            data = r.json()
+                            if data.get("status") == "success" and data.get("bars"):
+                                for b in data.get("bars", []):
+                                    bars.append(Bar(
+                                        symbol_id=symbol_id,
+                                        timeframe=timeframe,
+                                        timestamp=datetime.strptime(b["timestamp"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc),
+                                        open=float(b["open"]),
+                                        high=float(b["high"]),
+                                        low=float(b["low"]),
+                                        close=float(b["close"]),
+                                        volume=float(b["volume"] or 0)
+                                    ))
+                                if bars:
+                                    return bars
+                except Exception as err:
+                    logger.warning(f"MT5 bridge history failed for {candidate}: {err}")
 
         if MT5_PACKAGE_AVAILABLE and self.is_connected():
             try:
@@ -272,7 +355,6 @@ class Mt5Connector(IBrokerConnector):
                 logger.warning(f"mt5.copy_rates_from_pos failed for {symbol_id}: {err}")
 
         # Live market rate provider fallback
-        import httpx
         sym_map = {
             'EURUSD': 'EURUSD=X',
             'GBPUSD': 'GBPUSD=X',
@@ -325,40 +407,9 @@ class Mt5Connector(IBrokerConnector):
         except Exception as err:
             logger.warning(f"Live market bar query failed for {symbol_id}: {err}")
 
-        # Emergency synthetic smooth bars fallback
-        import random
-        from datetime import timedelta
-        base_price = 1.0850
-        if "USDJPY" in symbol_id:
-            base_price = 155.50
-        elif "XAUUSD" in symbol_id:
-            base_price = 2380.0
-        elif "US30" in symbol_id:
-            base_price = 39200.0
-        elif "SPX500" in symbol_id:
-            base_price = 5450.0
-
-        step = 0.0001 if base_price < 10 else 0.01 if base_price < 1000 else 1.0
-        now = datetime.now(timezone.utc)
-        for i in range(count):
-            bar_time = now - timedelta(minutes=(count - i))
-            open_p = base_price
-            close_p = base_price + (random.random() - 0.5) * 2 * step
-            high_p = max(open_p, close_p) + random.random() * step
-            low_p = min(open_p, close_p) - random.random() * step
-            bars.append(Bar(
-                symbol_id=symbol_id,
-                timeframe=timeframe,
-                timestamp=bar_time,
-                open=round(open_p, 5 if step < 0.01 else 2),
-                high=round(high_p, 5 if step < 0.01 else 2),
-                low=round(low_p, 5 if step < 0.01 else 2),
-                close=round(close_p, 5 if step < 0.01 else 2),
-                volume=100.0
-            ))
-            base_price = close_p
-
-        return bars
+        # No synthetic fallback — return empty so callers know data is unavailable
+        logger.warning("No real data available for %s. Start MT5 or use local Parquet store.", symbol_id)
+        return []
 
     async def ping(self) -> float:
         """Return round-trip latency in milliseconds."""
@@ -370,27 +421,66 @@ class Mt5Connector(IBrokerConnector):
         self._stream_thread = threading.Thread(target=self._tick_stream_loop, daemon=True)
         self._stream_thread.start()
 
+    def _poll_bridge_tick(self, sym: str) -> Optional[Tick]:
+        """Synchronous poll of the MT5 REST bridge for the latest real tick."""
+        for candidate in self._resolve_bridge_symbol(sym):
+            try:
+                r = httpx.get(f"{self._bridge_base()}/tick?symbol={candidate}", timeout=3.0)
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                if data.get("status") != "success":
+                    continue
+                self._sequence_counter += 1
+                return Tick(
+                    symbol_id=sym,
+                    timestamp=datetime.fromtimestamp(int(data["time"]), tz=timezone.utc),
+                    bid=float(data["bid"]),
+                    ask=float(data["ask"]),
+                    last=float(data["last"]),
+                    volume=float(data.get("volume") or 1.0),
+                    sequence_id=self._sequence_counter
+                )
+            except Exception as err:
+                logger.debug(f"Bridge tick poll failed for {candidate}: {err}")
+        return None
+
+    def _resolve_bridge_symbol(self, sym: str) -> List[str]:
+        """Return candidate bridge symbol names (broker may suffix symbols with '.m' or '.std')."""
+        sym_upper = sym.upper()
+        # Mapping standard symbols to specific MT5 broker names
+        mappings = {
+            "US30": ["US30.std", "US30.m", "US30"],
+            "SPX500": ["US500.std", "US500.m", "SPX500"],
+            "NAS100": ["US100.std", "US100.m", "NAS100"],
+            "NDQ": ["US100.std", "US100.m", "NDQ"],
+            "DE40": ["DE40.std", "DE40.m", "DE40"],
+            "GER40": ["DE40.std", "DE40.m", "GER40"],
+            "UK100": ["UK100.std", "UK100.m", "UK100"],
+            "JP225": ["JP225.std", "JP225.m", "JP225"],
+        }
+        if sym_upper in mappings:
+            return mappings[sym_upper]
+
+        candidates = [sym]
+        if not sym.endswith(".m") and not sym.endswith(".std"):
+            candidates.append(f"{sym}.m")
+            candidates.append(f"{sym}.std")
+        return candidates
+
     def _tick_stream_loop(self) -> None:
         """Background thread polling ticks and publishing directly into BclEventBus."""
         logger.info("Started MT5 tick streaming loop.")
         interval_sec = (self._config.polling_interval_ms / 1000.0) if self._config else 0.1
         
-        # Base prices for tick streaming
-        base_prices = {
-            "EURUSD": 1.0850,
-            "GBPUSD": 1.2850,
-            "USDJPY": 155.50,
-            "XAUUSD": 2380.00,
-            "US30": 39200.0,
-            "SPX500": 5450.0
-        }
-
-        import random
         while self._streaming_active and self._status == ConnectionStatus.CONNECTED:
             for sym in list(self._subscribed_symbols):
                 tick_data: Optional[Tick] = None
 
-                if MT5_PACKAGE_AVAILABLE:
+                if self._transport_mode == "bridge":
+                    tick_data = self._poll_bridge_tick(sym)
+
+                elif MT5_PACKAGE_AVAILABLE:
                     try:
                         raw_tick = mt5.symbol_info_tick(sym)
                         if raw_tick:
@@ -408,23 +498,8 @@ class Mt5Connector(IBrokerConnector):
                         pass
 
                 if not tick_data:
-                    # Driver transport tick generation when terminal API is offline/mocked
-                    self._sequence_counter += 1
-                    base = base_prices.get(sym, 1.0850)
-                    step = 0.0001 if base < 10 else 0.01 if base < 1000 else 1.0
-                    change = (random.random() - 0.5) * 2 * step
-                    new_price = round(base + change, 5 if step < 0.01 else 2)
-                    base_prices[sym] = new_price
-
-                    tick_data = Tick(
-                        symbol_id=sym,
-                        timestamp=datetime.now(timezone.utc),
-                        bid=new_price,
-                        ask=round(new_price + step, 5 if step < 0.01 else 2),
-                        last=new_price,
-                        volume=float(random.randint(1, 50)),
-                        sequence_id=self._sequence_counter
-                    )
+                    # No real tick available — skip this symbol this cycle
+                    continue
 
                 if tick_data:
                     # Refinement 1: Publish directly into BclEventBus!

@@ -37,6 +37,9 @@ class PaneChartManager {
         chart.timeframe = targetTimeframe;
         chart.bars = [];
         chart.fetchHistoricalData();
+        if (typeof chart._sendSubscribe === 'function') {
+            chart._sendSubscribe();
+        }
 
         this.charts.set(paneId, {
             chart,
@@ -76,6 +79,12 @@ class PaneChartManager {
         const entry = this.charts.get(paneId);
         if (entry) {
             entry.symbol = symbol;
+            entry.chart.symbol = symbol;
+            entry.chart.bars = [];
+            entry.chart.fetchHistoricalData();
+            if (typeof entry.chart._sendSubscribe === 'function') {
+                entry.chart._sendSubscribe();
+            }
             this._emit('chartSymbolChanged', { paneId, symbol });
         }
     }

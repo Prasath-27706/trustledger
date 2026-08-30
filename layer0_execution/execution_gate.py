@@ -32,6 +32,7 @@ class ExecutionGate:
         conformal_radius: float,
         regime: Regime,
         *args: Any,
+        epistemic_uncertainty: float = 0.0,
         **kwargs: Any
     ) -> Any:
         """
@@ -42,7 +43,8 @@ class ExecutionGate:
             strategy_id=strategy_id,
             feed_health=feed_health,
             conformal_radius=conformal_radius,
-            regime=regime
+            regime=regime,
+            epistemic_uncertainty=epistemic_uncertainty
         )
 
         if not decision.approved:

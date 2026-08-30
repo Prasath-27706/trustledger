@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="style.css?v=20260726_12">
+    <link rel="stylesheet" href="style.css?v=20260818_phase8c_v3">
 </head>
 <body class="tv-theme">
     <!-- Top TradingView Navigation Header -->
@@ -70,8 +70,21 @@
             </div>
 
             <div class="header-divider"></div>
-            <button class="tv-hdr-btn" onclick="toggleIndicators()"><span class="btn-icon">fx</span> Indicators</button>
-            <button class="tv-hdr-btn" onclick="triggerReplayStep()"><span class="btn-icon">◀◀</span> Replay</button>
+            <div class="ind-btn-wrap">
+                <button class="tv-hdr-btn" id="hdr-ind-btn" onclick="toggleIndicators()"><span class="btn-icon">fx</span> Indicators</button>
+                <div class="ind-panel" id="ind-panel" style="display:none;">
+                    <div class="ind-panel-title">Indicators</div>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="sma" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#38bdf8">—</span> SMA</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="ema" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#facc15">—</span> EMA</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="vwap" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#a78bfa">—</span> VWAP</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="volume" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#4ade80">—</span> Volume</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="rsi" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#fb7185">—</span> RSI</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="macd" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#22d3ee">—</span> MACD</label>
+                </div>
+            </div>
+            <button class="tv-hdr-btn" id="hdr-replay-btn"><span class="btn-icon">▶</span> Replay</button>
+            <span class="bt-mode-badge" id="bt-mode-badge" style="display:none">[BACKTEST]</span>
+            <button class="tv-hdr-btn bt-exit-btn" id="bt-exit-btn" style="display:none" onclick="ReplayController.exitReplay()" title="Leave backtest and return to live data">✕ Exit Backtest</button>
             <div class="header-divider"></div>
             <div class="layout-mode-group" id="layout-mode-group"></div>
         </div>
@@ -84,9 +97,9 @@
                 <span class="chip-val highlight-green" id="terminal-equity">$10,000.00</span>
             </div>
 
-            <!-- Patent Mode Toggle -->
-            <div class="patent-toggle-wrapper" title="Toggle Patent Inspection Panels">
-                <label for="patent-mode-checkbox" class="patent-toggle-lbl">Patent Mode</label>
+            <!-- Research Panels Toggle -->
+            <div class="patent-toggle-wrapper" title="Toggle Research & Inspector Panels">
+                <label for="patent-mode-checkbox" class="patent-toggle-lbl">Research Mode</label>
                 <input type="checkbox" id="patent-mode-checkbox" class="toggle-switch-checkbox" onchange="togglePatentMode(this)" />
             </div>
 
@@ -115,7 +128,7 @@
 
         <!-- 3. Central Chart Viewport -->
         <section class="tv-chart-section">
-            <div class="chart-container-large" id="chart-layout-container">
+            <div class="chart-container-large" id="chart-layout-container" style="position:relative;">
                 <!-- Top-Left Quick Buy/Sell Corner Overlay -->
                 <div class="chart-quick-trade-overlay" id="chart-quick-trade-overlay">
                     <button class="quick-btn sell-btn" id="quick-sell-btn" onclick="submitQuickOrder('SELL')">
@@ -131,8 +144,22 @@
                     </button>
                 </div>
 
-                <!-- Main Canvas Element (fallback for initial load before workspace engine takes over) -->
+                <!-- Main Canvas Element -->
                 <canvas id="terminal-candlestick-chart"></canvas>
+            </div>
+
+            <!-- Top-Right Regime Badge & Uncertainty Meter (absolute over chart) -->
+            <div id="chart-regime-overlay" style="position:absolute; top:12px; right:12px; z-index:20; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none;">
+                <div id="regime-badge" style="background:rgba(20,22,30,0.9); border:1px solid rgba(100,100,120,0.3); border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; letter-spacing:0.5px; color:#888; backdrop-filter:blur(6px);">
+                    REGIME: <span id="regime-label" style="color:#aaa;">--</span>
+                </div>
+                <div id="uncertainty-meter" style="background:rgba(20,22,30,0.9); border:1px solid rgba(100,100,120,0.3); border-radius:6px; padding:6px 12px; font-size:11px; color:#888; backdrop-filter:blur(6px); display:flex; align-items:center; gap:8px;">
+                    <span>UNCERTAINTY</span>
+                    <div style="width:60px; height:6px; background:rgba(60,60,80,0.5); border-radius:3px; overflow:hidden;">
+                        <div id="uncertainty-bar" style="width:0%; height:100%; background:#4ecdc4; border-radius:3px; transition:width 0.5s, background 0.5s;"></div>
+                    </div>
+                    <span id="uncertainty-value" style="font-weight:700; color:#4ecdc4;">0.00</span>
+                </div>
             </div>
 
             <!-- Bottom Timeframe Range Bar & Live Clock Footer -->
@@ -151,8 +178,8 @@
             </footer>
         </section>
 
-        <!-- 3. Right Side Panel Container -->
-        <aside class="tv-right-panel" id="tv-right-panel">
+        <!-- 3. Right Side Panel Container (collapsed by default: chart-priority) -->
+        <aside class="tv-right-panel collapsed" id="tv-right-panel">
             <!-- TAB 1: Watchlist & Instrument Details -->
             <div class="panel-tab-content active" id="tab-content-watchlist">
                 <div class="panel-header-sm">
@@ -284,24 +311,109 @@
                 </div>
             </div>
 
-            <!-- TAB 4: Strategy Backtester -->
+            <!-- TAB 4: TrustLedger Backtester -->
             <div class="panel-tab-content" id="tab-content-backtester">
                 <div class="panel-header-sm">
-                    <span class="panel-title">Alpha Backtester</span>
+                    <span class="panel-title">TrustLedger Backtester</span>
                 </div>
-                <div class="backtest-form">
-                    <div class="form-group">
-                        <label>Strategy</label>
-                        <select id="strategy-select" class="form-control">
-                            <option value="sma_crossover">Moving Average Crossover (3/5)</option>
-                            <option value="mean_reversion">Conformal Mean Reversion</option>
-                        </select>
+
+                <!-- Sub-tab bar -->
+                <div class="drawer-header-tabs" style="margin-bottom:8px;">
+                    <button class="drawer-tab-btn active" id="btn-bt-algo" onclick="switchBtTab('algo')">Algo</button>
+                    <button class="drawer-tab-btn" id="btn-bt-compare" onclick="switchBtTab('compare')">Compare</button>
+                    <button class="drawer-tab-btn" id="btn-bt-manual" onclick="switchBtTab('manual')">Manual</button>
+                </div>
+
+                <!-- ALGO TAB -->
+                <div class="drawer-tab-content active" id="bt-content-algo">
+                    <div class="backtest-form">
+                        <div class="form-group"><label>Symbol</label>
+                            <select id="bt-algo-symbol" class="form-control">
+                                <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
+                                <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
+                                <option value="US30.std">US30</option>
+                            </select>
+                        </div>
+                        <div style="display:flex;gap:6px;">
+                            <div class="form-group" style="flex:1"><label>Fast</label><input type="number" id="bt-algo-fast" class="form-control" value="10"></div>
+                            <div class="form-group" style="flex:1"><label>Slow</label><input type="number" id="bt-algo-slow" class="form-control" value="30"></div>
+                        </div>
+                        <div style="display:flex;gap:6px;">
+                            <div class="form-group" style="flex:1"><label>TP (pips)</label><input type="number" id="bt-algo-tp" class="form-control" value="50"></div>
+                            <div class="form-group" style="flex:1"><label>SL (pips)</label><input type="number" id="bt-algo-sl" class="form-control" value="30"></div>
+                        </div>
+                        <div class="form-group"><label>Bars</label><input type="number" id="bt-algo-count" class="form-control" value="2000"></div>
+                        <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+                            <input type="checkbox" id="bt-algo-pipeline" checked><label for="bt-algo-pipeline" style="margin:0;">TrustLedger Pipeline</label>
+                        </div>
+                        <details class="bt-costs">
+                            <summary style="font-size:11px;opacity:0.85;cursor:pointer;margin-bottom:6px;">Fill + Account Cost Model (Forex Tester)</summary>
+                            <div class="form-group"><label>Fill Mode (intrabar)</label>
+                                <select id="bt-algo-fillmode" class="form-control">
+                                    <option value="intrabar">Intrabar (M1 OHLC point-fills)</option>
+                                    <option value="next_open">Next Bar Open (fast/approx)</option>
+                                </select>
+                            </div>
+                            <div class="form-group"><label>Spread (points)</label><input type="number" id="bt-algo-spread" class="form-control" value="0" step="0.1"></div>
+                            <div style="display:flex;gap:6px;">
+                                <div class="form-group" style="flex:1"><label>Commission $/lot</label><input type="number" id="bt-algo-commission" class="form-control" value="0" step="0.01"></div>
+                                <div class="form-group" style="flex:1"><label>Leverage</label><input type="number" id="bt-algo-leverage" class="form-control" value="100"></div>
+                            </div>
+                            <div style="display:flex;gap:6px;">
+                                <div class="form-group" style="flex:1"><label>Swap Long (pts)</label><input type="number" id="bt-algo-swap-long" class="form-control" value="0"></div>
+                                <div class="form-group" style="flex:1"><label>Swap Short (pts)</label><input type="number" id="bt-algo-swap-short" class="form-control" value="0"></div>
+                            </div>
+                        </details>
+                        <button class="btn btn-primary btn-block" id="btn-bt-algo-run" onclick="runAlgoBacktest()">▶ Run Algo Backtest</button>
                     </div>
-                    <div class="form-group">
-                        <label>Initial Capital</label>
-                        <input type="number" id="backtest-capital" class="form-control" value="10000" />
+                    <div id="bt-algo-results" style="margin-top:8px;"></div>
+                </div>
+
+                <!-- COMPARE TAB -->
+                <div class="drawer-tab-content" id="bt-content-compare">
+                    <div class="backtest-form">
+                        <div class="form-group"><label>Symbol</label>
+                            <select id="bt-cmp-symbol" class="form-control">
+                                <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
+                                <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
+                                <option value="US30.std">US30</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label>Bars</label><input type="number" id="bt-cmp-count" class="form-control" value="2000"></div>
+                        <button class="btn btn-primary btn-block" id="btn-bt-cmp-run" onclick="runCompareBacktest()">▶ Compare: TrustLedger vs Standard</button>
                     </div>
-                    <button class="btn btn-primary btn-block" onclick="runBacktestSimulation()">▶ Run Backtest & MC</button>
+                    <div id="bt-cmp-results" style="margin-top:8px;"></div>
+                </div>
+
+                <!-- MANUAL TAB -->
+                <div class="drawer-tab-content" id="bt-content-manual">
+                    <div id="bt-manual-setup">
+                        <div class="backtest-form">
+                            <div class="form-group"><label>Symbol</label>
+                                <select id="bt-man-symbol" class="form-control">
+                                    <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
+                                    <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
+                                    <option value="US30.std">US30</option>
+                                </select>
+                            </div>
+                            <div class="form-group"><label>Bars</label><input type="number" id="bt-man-count" class="form-control" value="2000"></div>
+                            <button class="btn btn-primary btn-block" onclick="startManualSession()">▶ Start Manual Session</button>
+                        </div>
+                    </div>
+                    <div id="bt-manual-active" style="display:none;">
+                        <div style="display:flex;gap:4px;margin-bottom:6px;">
+                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(1)">+1</button>
+                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(10)">+10</button>
+                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(100)">+100</button>
+                        </div>
+                        <div style="display:flex;gap:4px;margin-bottom:6px;">
+                            <button class="btn btn-primary" style="flex:1;" onclick="manualTrade('BUY')">BUY</button>
+                            <button class="btn btn-primary" style="flex:1;background:#e74c3c;" onclick="manualTrade('SELL')">SELL</button>
+                            <button class="btn btn-secondary" style="flex:1;" onclick="manualCloseAll()">Close All</button>
+                        </div>
+                        <div id="bt-manual-status" style="font-size:11px;opacity:0.8;margin-bottom:6px;"></div>
+                        <div id="bt-manual-results" style="margin-top:4px;"></div>
+                    </div>
                 </div>
             </div>
 
@@ -316,6 +428,86 @@
                     <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('guardian')">3. Meta-Cognitive Guardian</button>
                     <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('reecr')">4. R-EECR Evidential Fusion</button>
                     <button class="btn btn-secondary btn-block" onclick="switchPatentSubTab('benchmark')">5. Empirical Patent Benchmark</button>
+                    <button class="btn btn-secondary btn-block" id="open-claims-modal">6. Claims Docket &amp; Live Benchmark</button>
+                </div>
+            </div>
+            <div class="panel-tab-content" id="tab-content-monitors" style="display: none;">
+                <div class="panel-header-sm">
+                    <span class="panel-title">Mechanism &amp; Gate Monitor</span>
+                </div>
+
+                <!-- Armed Safety Gate -->
+                <div class="monitor-section">
+                    <div class="monitor-section-title">Armed Safety Gate</div>
+                    <div class="monitor-gate-row">
+                        <div id="gate-status-pill" class="gate-pill armed">ARMED</div>
+                        <div id="gate-status-line" class="monitor-line">guarded · fail-closed · no snapshot</div>
+                    </div>
+                    <div class="monitor-btn-row">
+                        <button id="gate-disarm-btn" class="btn btn-secondary btn-sm" onclick="GateUI.disarm()">Disarm</button>
+                        <button id="gate-cancel-btn" class="btn btn-secondary btn-sm" style="display:none;" onclick="GateUI.cancel()">Cancel Disarm</button>
+                        <button id="gate-arm-btn" class="btn btn-success btn-sm" style="display:none;" onclick="GateUI.arm()">Arm Now</button>
+                    </div>
+                    <div id="gate-countdown-bar" class="gate-countdown" style="display:none;"></div>
+                    <div id="gate-disarmed-banner" class="gate-disarmed-banner" style="display:none;">⚠ GATE DISARMED — orders forward unguarded</div>
+                    <details class="monitor-details">
+                        <summary>Audit trail</summary>
+                        <div id="gate-audit-list" class="monitor-audit"></div>
+                    </details>
+                </div>
+
+                <!-- Live feed / registration -->
+                <div class="monitor-section">
+                    <div class="monitor-section-title">Live Mechanism Feed</div>
+                    <div class="monitor-btn-row">
+                        <select id="monitor-symbol" class="form-control" style="font-size:12px;">
+                            <option value="EURUSD">EURUSD</option>
+                            <option value="GBPUSD">GBPUSD</option>
+                            <option value="USDJPY">USDJPY</option>
+                            <option value="XAUUSD">XAUUSD</option>
+                        </select>
+                        <select id="monitor-timeframe" class="form-control" style="font-size:12px;">
+                            <option value="1m">1m</option>
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1H">1H</option>
+                        </select>
+                        <button class="btn btn-secondary btn-sm" onclick="MechanismUI.register()">Track</button>
+                        <button class="btn btn-secondary btn-sm" onclick="MechanismUI.unregister()">Untrack</button>
+                    </div>
+                    <div id="monitor-source" class="monitor-source">live · idle</div>
+                </div>
+
+                <!-- R-EECR -->
+                <div class="monitor-section">
+                    <div class="monitor-section-title">R-EECR · Evidential Fusion</div>
+                    <div class="monitor-kv" id="monitor-reecr"></div>
+                </div>
+
+                <!-- P-CRC -->
+                <div class="monitor-section">
+                    <div class="monitor-section-title">P-CRC · Conformal Prediction</div>
+                    <div class="monitor-kv" id="monitor-pcrc"></div>
+                    <canvas id="monitor-pcrc-canvas" width="520" height="120" class="monitor-canvas"></canvas>
+                </div>
+
+                <!-- Guardian -->
+                <div class="monitor-section">
+                    <div class="monitor-section-title">Meta-Cognitive Guardian</div>
+                    <div id="monitor-guardian"></div>
+                </div>
+
+                <!-- Scenario injector (replay only) -->
+                <div class="monitor-section" id="monitor-scenario-section" style="display:none;">
+                    <div class="monitor-section-title">Scenario Injector <span class="monitor-tag">replay only</span></div>
+                    <div class="monitor-btn-row monitor-scenario-row">
+                        <button class="scenario-btn" data-k="feed_stale" data-v="true">Stale Feed → STALE_MARKET_FEED</button>
+                        <button class="scenario-btn" data-k="latency_ms" data-v="1500">Latency Spike 1500ms</button>
+                        <button class="scenario-btn" data-k="spread_mult" data-v="5">Spread Blowout ×5 → META_COG_TOO_LOW</button>
+                        <button class="scenario-btn" data-k="evidence_conflict" data-v="true">Evidence Conflict → R_EECR_REFUSAL_MASS</button>
+                        <button class="scenario-btn reset" data-reset="1">Reset</button>
+                    </div>
+                    <div id="monitor-scenario-preview" class="monitor-line"></div>
                 </div>
             </div>
         </aside>
@@ -327,15 +519,17 @@
             <button class="nav-strip-btn" id="strip-btn-ticket" title="Order Execution Ticket" onclick="switchRightTab('ticket')">⚡</button>
             <button class="nav-strip-btn" id="strip-btn-backtester" title="Strategy Backtester" onclick="switchRightTab('backtester')">🧪</button>
             <button class="nav-strip-btn" id="strip-btn-patent" title="Patent Inspectors" onclick="switchRightTab('patent')" style="display: none;">🛡️</button>
+            <button class="nav-strip-btn" id="strip-btn-monitors" title="Mechanism & Gate Monitor" onclick="switchRightTab('monitors')">🧠</button>
         </nav>
     </main>
 
-    <!-- Bottom Open Positions Table Drawer -->
-    <section class="tv-bottom-drawer">
+    <!-- Bottom Drawer (collapsed by default: chart-priority) -->
+    <section class="tv-bottom-drawer collapsed" id="tv-bottom-drawer">
         <div class="drawer-header-tabs">
             <button class="drawer-tab-btn active" id="btn-drawertab-positions" onclick="switchDrawerTab('positions')">Active Positions & Orders</button>
             <button class="drawer-tab-btn" id="btn-drawertab-tradingpanel" onclick="switchDrawerTab('tradingpanel')">Trading Panel</button>
             <button class="drawer-tab-btn" id="btn-drawertab-logs" onclick="switchDrawerTab('logs')">Journal Logs</button>
+            <button class="drawer-toggle-btn" id="drawer-toggle-btn" title="Expand / Collapse bottom drawer" onclick="toggleBottomDrawer()">▲</button>
         </div>
         
         <!-- Tab 1: Positions -->
@@ -490,13 +684,623 @@
         </div>
     </section>
 
+    <!--========================================================================
+        REPLAY / BACKTEST UI
+    =========================================================================-->
+    <!-- Mode-select modal -->
+    <!-- Compact Replay confirmation — TradingView-style. Chart stays visible;
+         the large setup modal below is only reached via the "Advanced…" link. -->
+    <div class="replay-confirm-overlay" id="replay-confirm-modal" style="display:none;">
+        <div class="replay-confirm">
+            <div class="replay-modal-head">
+                <h3>▶ Enter Replay</h3>
+                <button class="icon-btn-sm" onclick="ReplayController.cancelReplayConfirm()" title="Cancel">✕</button>
+            </div>
+            <p class="replay-modal-sub" style="margin:6px 0 12px;">Step through history bar-by-bar on the current chart. Click a bar to set the start point. Live data is paused while replaying.</p>
+            <div style="display:flex;gap:8px;">
+                <div class="form-group" style="flex:2">
+                    <label style="font-size:11px;">Symbol</label>
+                    <select id="replay-confirm-symbol" class="form-control" style="font-size:12px;">
+                        <option value="EURUSD.m">EUR/USD</option>
+                        <option value="GBPUSD.m">GBP/USD</option>
+                        <option value="USDJPY.m">USD/JPY</option>
+                        <option value="AUDUSD.m">AUD/USD</option>
+                        <option value="USDCAD.m">USD/CAD</option>
+                        <option value="XAUUSD.m">XAU/USD (Gold)</option>
+                        <option value="XAGUSD.m">XAG/USD (Silver)</option>
+                        <option value="US30.std">US30 (Wall Street)</option>
+                        <option value="NAS100.std">NAS100 (Nasdaq)</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1">
+                    <label style="font-size:11px;">Timeframe</label>
+                    <select id="replay-confirm-timeframe" class="form-control" style="font-size:12px;">
+                        <option value="1m">1m</option>
+                        <option value="5m">5m</option>
+                        <option value="15m">15m</option>
+                        <option value="1H">1H</option>
+                        <option value="4H">4H</option>
+                        <option value="D">D</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+                <button class="btn btn-primary btn-block" onclick="ReplayController.confirmReplayStart()">▶ Enter Replay</button>
+                <button class="btn btn-secondary" onclick="ReplayController.openReplaySetup()">Advanced…</button>
+            </div>
+            <small class="text-muted" style="display:block;margin-top:8px;">Uses recent history from the local data store for the selected symbol &amp; timeframe. Switching timeframe before selecting a start bar is allowed.</small>
+        </div>
+    </div>
+
+    <div class="replay-modal-overlay" id="replay-mode-modal" style="display:none;">
+        <div class="replay-modal">
+            <div class="replay-modal-head">
+                <h3>Backtest Environment</h3>
+                <button class="icon-btn-sm" onclick="ReplayController.closeReplayMenu()">✕</button>
+            </div>
+            <p class="replay-modal-sub">Enter an interactive backtest on historical data. You stay in backtest mode until you click <b>Exit Backtest</b>.</p>
+
+            <div class="replay-mode-btns">
+                <button class="replay-mode-btn active" id="replay-mode-manual-btn" onclick="ReplayController.pickMode('manual')">
+                    <span class="rm-icon">🎥</span>
+                    <span><strong>Interactive Backtest</strong><br><small>Pick a bar, step through time, place orders, switch timeframe/symbol in-session.</small></span>
+                </button>
+                <button class="replay-mode-btn" id="replay-mode-algo-btn" onclick="ReplayController.pickMode('algo')">
+                    <span class="rm-icon">🤖</span>
+                    <span><strong>Algo Backtest</strong><br><small>Run a strategy end-to-end and view full statistics.</small></span>
+                </button>
+            </div>
+
+            <div id="replay-store-info" style="margin:12px 0;padding:10px;background:rgba(30,30,50,0.7);border-radius:6px;font-size:13px;line-height:1.5;min-height:40px;">
+                <span class="text-muted">Loading local data info…</span>
+            </div>
+
+            <details id="replay-local-store-section" style="margin:8px 0;padding:10px;background:rgba(20,60,40,0.5);border-radius:6px;border:1px solid rgba(80,180,100,0.3);">
+                <summary style="font-size:12px;font-weight:bold;cursor:pointer;color:#4caf50;">📂 Local M1 Data Store — Load Date Range</summary>
+                <div style="margin-top:10px;">
+                    <div style="display:flex;gap:6px;">
+                        <div class="form-group" style="flex:2">
+                            <label style="font-size:11px;">From</label>
+                            <input type="datetime-local" id="replay-store-from" class="form-control" style="font-size:12px;" onchange="ReplayController._estimateStoreBars()">
+                        </div>
+                        <div class="form-group" style="flex:2">
+                            <label style="font-size:11px;">To</label>
+                            <input type="datetime-local" id="replay-store-to" class="form-control" style="font-size:12px;" onchange="ReplayController._estimateStoreBars()">
+                        </div>
+                        <div class="form-group" style="flex:1;display:flex;align-items:flex-end;">
+                            <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('full')" style="font-size:10px;white-space:nowrap;">Full History</button>
+                        </div>
+                    </div>
+                    <div id="replay-store-estimate" style="font-size:11px;margin:4px 0;"></div>
+                    <div style="display:flex;gap:6px;margin-top:6px;">
+                        <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('1y')" style="font-size:10px;">1Y</button>
+                        <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('3y')" style="font-size:10px;">3Y</button>
+                        <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('5y')" style="font-size:10px;">5Y</button>
+                        <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('10y')" style="font-size:10px;">10Y</button>
+                        <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('20y')" style="font-size:10px;">20Y</button>
+                    </div>
+                    <button class="btn btn-success btn-block" id="replay-load-store-btn" onclick="ReplayController.loadFromStore()" style="margin-top:8px;font-weight:bold;">
+                        📂 Load from Local Store
+                    </button>
+                    <small class="text-muted" style="display:block;margin-top:4px;">Loads bars from the Parquet store on disk. No bridge needed.</small>
+                </div>
+            </details>
+
+            <div id="replay-config-manual" class="replay-config">
+                <div style="display:flex;gap:6px;">
+                    <div class="form-group" style="flex:2">
+                        <label>Symbol</label>
+                        <select id="replay-symbol" class="form-control">
+                            <option value="EURUSD.m">EUR/USD</option>
+                            <option value="GBPUSD.m">GBP/USD</option>
+                            <option value="USDJPY.m">USD/JPY</option>
+                            <option value="AUDUSD.m">AUD/USD</option>
+                            <option value="USDCAD.m">USD/CAD</option>
+                            <option value="XAUUSD.m">XAU/USD (Gold)</option>
+                            <option value="XAGUSD.m">XAG/USD (Silver)</option>
+                            <option value="US30.std">US30 (Wall Street)</option>
+                            <option value="NAS100.std">NAS100 (Nasdaq)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="flex:1">
+                        <label>Timeframe</label>
+                        <select id="replay-timeframe" class="form-control">
+                            <option value="1m">1m</option>
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1H">1H</option>
+                            <option value="4H">4H</option>
+                            <option value="D">D</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <div class="form-group" style="flex:1"><label>Bars to Load</label><input type="number" id="replay-manual-count" class="form-control" value="500" min="100" max="5000"></div>
+                    <div class="form-group" style="flex:1"><label>Initial Balance ($)</label><input type="number" id="replay-manual-balance" class="form-control" value="10000" min="100"></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+                    <input type="checkbox" id="replay-pipeline-toggle" checked>
+                    <label for="replay-pipeline-toggle" style="margin:0;">TrustLedger Pipeline (EDL + Guardian + Gate)</label>
+                </div>
+                <details class="bt-costs">
+                    <summary style="font-size:11px;opacity:0.85;cursor:pointer;margin-bottom:6px;">Fill Mode + Account Costs (Forex Tester)</summary>
+                    <div class="form-group"><label>Fill Mode</label>
+                        <select id="replay-fillmode" class="form-control">
+                            <option value="intrabar">Intrabar (M1 OHLC point-fills)</option>
+                            <option value="next_open">Next Bar Open (fast/approx)</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Spread (points)</label><input type="number" id="replay-spread" class="form-control" value="5" step="0.1"></div>
+                    <div style="display:flex;gap:6px;">
+                        <div class="form-group" style="flex:1"><label>Commission $/lot</label><input type="number" id="replay-commission" class="form-control" value="7" step="0.01"></div>
+                        <div class="form-group" style="flex:1"><label>Leverage</label><input type="number" id="replay-leverage" class="form-control" value="100"></div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                        <div class="form-group" style="flex:1"><label>Swap Long (pts)</label><input type="number" id="replay-swap-long" class="form-control" value="0"></div>
+                        <div class="form-group" style="flex:1"><label>Swap Short (pts)</label><input type="number" id="replay-swap-short" class="form-control" value="0"></div>
+                    </div>
+                </details>
+                <button class="btn btn-primary btn-block" id="replay-manual-start" onclick="ReplayController.startManual()">▶ Enter Backtest</button>
+                <button class="btn btn-secondary btn-block" id="replay-import-btn" onclick="ReplayController.importCsv()">📥 Import CSV…</button>
+                <input type="file" id="replay-csv-input" accept=".csv,text/csv" style="display:none;" onchange="ReplayController.importCsv()">
+                <small class="text-muted">Import manually-downloaded OHLC (e.g. from Dukascopy): <code>timestamp,open,high,low,close[,volume]</code>. Deep history MT5's terminal cache lacks.</small>
+            </div>
+
+            <div id="replay-config-algo" style="display:none;" class="replay-config">
+                <div style="display:flex;gap:6px;">
+                    <div class="form-group" style="flex:2">
+                        <label>Symbol</label>
+                        <select id="replay-algo-symbol" class="form-control">
+                            <option value="EURUSD.m">EUR/USD</option>
+                            <option value="GBPUSD.m">GBP/USD</option>
+                            <option value="USDJPY.m">USD/JPY</option>
+                            <option value="XAUUSD.m">XAU/USD (Gold)</option>
+                            <option value="US30.std">US30 (Wall Street)</option>
+                            <option value="NAS100.std">NAS100 (Nasdaq)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="flex:1">
+                        <label>Timeframe</label>
+                        <select id="replay-algo-timeframe" class="form-control">
+                            <option value="1m">1m</option>
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1H">1H</option>
+                            <option value="4H">4H</option>
+                            <option value="D">D</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <div class="form-group" style="flex:1"><label>Bars</label><input type="number" id="replay-algo-count" class="form-control" value="2000" min="100"></div>
+                    <div class="form-group" style="flex:1"><label>Initial Balance ($)</label><input type="number" id="replay-algo-balance" class="form-control" value="10000" min="100"></div>
+                </div>
+
+                <div class="form-group">
+                    <label>Strategy</label>
+                    <select id="replay-algo-strategy" class="form-control" onchange="ReplayController.onStrategyChange(this.value)">
+                        <option value="SMA Crossover">SMA Crossover (Built-in)</option>
+                        <option value="Custom Python">Custom Python Strategy</option>
+                    </select>
+                </div>
+
+                <!-- SMA Crossover params (shown by default) -->
+                <div id="replay-sma-params">
+                    <div style="display:flex;gap:6px;">
+                        <div class="form-group" style="flex:1"><label>Fast SMA</label><input type="number" id="replay-algo-fast" class="form-control" value="10"></div>
+                        <div class="form-group" style="flex:1"><label>Slow SMA</label><input type="number" id="replay-algo-slow" class="form-control" value="30"></div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                        <div class="form-group" style="flex:1"><label>TP (pips)</label><input type="number" id="replay-algo-tp" class="form-control" value="50"></div>
+                        <div class="form-group" style="flex:1"><label>SL (pips)</label><input type="number" id="replay-algo-sl" class="form-control" value="30"></div>
+                        <div class="form-group" style="flex:1"><label>Lot Size</label><input type="number" id="replay-algo-vol" class="form-control" value="0.01" step="0.01"></div>
+                    </div>
+                </div>
+
+                <!-- Custom Python code editor (hidden by default) -->
+                <div id="replay-custom-params" style="display:none;">
+                    <div class="form-group">
+                        <label>Strategy Code (Python — class must extend BaseStrategy)</label>
+                        <textarea id="replay-custom-code" class="strategy-code-box" spellcheck="false">class MyStrategy(BaseStrategy):
+    def on_start(self):
+        self.fast = []
+        self.slow = []
+
+    def on_bar(self, bar, history, portfolio):
+        self.fast.append(bar.close)
+        if len(self.fast) > 10: self.fast.pop(0)
+        self.slow.append(bar.close)
+        if len(self.slow) > 30: self.slow.pop(0)
+        if len(self.fast) < 10 or len(self.slow) < 30:
+            return
+        if sum(self.fast)/len(self.fast) > sum(self.slow)/len(self.slow):
+            if not portfolio.open_trades:
+                portfolio.buy(lot=0.01, tp_pips=50, sl_pips=30)
+        else:
+            portfolio.close_all()
+
+    def on_stop(self):
+        pass</textarea>
+                    </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+                    <input type="checkbox" id="replay-algo-pipeline" checked>
+                    <label for="replay-algo-pipeline" style="margin:0;">TrustLedger Pipeline</label>
+                    <input type="checkbox" id="replay-algo-compare" style="margin-left:10px;">
+                    <label for="replay-algo-compare" style="margin:0;">Compare with Standard</label>
+                </div>
+                <button class="btn btn-primary btn-block" id="replay-algo-run" onclick="ReplayController.runAlgoBacktest()">▶ Run Backtest</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Replay Control Bar — draggable, replay/time controls ONLY -->
+    <div class="replay-control-bar" id="replay-control-bar" style="display:none; height: 36px;">
+        <!-- Drag Handle -->
+        <div class="rc-drag-handle" id="replay-drag-handle" title="Drag to move" style="cursor:grab;display:flex;align-items:center;padding:0 4px;opacity:0.4;font-size:10px;user-select:none;">⋮⋮</div>
+
+        <!-- Left: Playback Controls -->
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button class="rc-btn" style="padding:2px 6px;" title="Step Back (Left Arrow)" onclick="ReplayController.stepBackward()">⏮</button>
+            <button class="rc-btn rc-primary" style="padding:2px 6px;" id="replay-play-btn" title="Play / Pause (Space)" onclick="ReplayController.togglePlay()">▶</button>
+            <button class="rc-btn" style="padding:2px 6px;" title="Step Forward (Right Arrow)" onclick="ReplayController.stepForward()">⏭</button>
+            <button class="rc-btn" style="padding:2px 6px;" title="Intrabar Tick Step" onclick="ReplayController.tickStep()">⏱</button>
+            <span id="replay-tick-label" style="font-size:9px;opacity:0.6;min-width:48px;font-family:monospace;"></span>
+        </div>
+
+        <div style="width:1px;height:18px;background:rgba(255,255,255,0.12);margin:0 6px;flex-shrink:0;"></div>
+
+        <!-- Center: Speed & Progress -->
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <div class="rc-speed-control">
+                <button class="rc-speed-btn" onclick="ReplayController.adjustSpeed(-1)" title="Slower">−</button>
+                <input type="number" class="rc-speed-input" id="replay-speed-input" value="1" min="0.5" max="100" step="0.5"
+                    onchange="ReplayController.setSpeedFromInput(this.value)"
+                    oninput="ReplayController.setSpeedFromInput(this.value)">
+                <button class="rc-speed-btn" onclick="ReplayController.adjustSpeed(1)" title="Faster">+</button>
+            </div>
+            <div class="rc-speed-presets">
+                <button class="rc-preset-btn" onclick="ReplayController.setPresetSpeed(1)">×1</button>
+                <button class="rc-preset-btn" onclick="ReplayController.setPresetSpeed(5)">×5</button>
+                <button class="rc-preset-btn" onclick="ReplayController.setPresetSpeed(10)">×10</button>
+            </div>
+            <div class="rc-progress-wrap" style="margin-left:4px;" title="Replay progress — click to jump" onclick="ReplayController.seekToProgress(event)">
+                <div class="rc-progress-fill" id="replay-progress-fill"></div>
+            </div>
+        </div>
+
+        <div style="width:1px;height:18px;background:rgba(255,255,255,0.12);margin:0 6px;flex-shrink:0;"></div>
+
+        <!-- Right: Navigation & Date -->
+        <div style="display:flex;align-items:center;gap:5px;flex:1;justify-content:flex-end;overflow:hidden;">
+            <span class="rc-stat" id="replay-bar-counter" style="font-family:monospace;font-size:9px;white-space:nowrap;">Bar - / -</span>
+            <span class="rc-stat" id="replay-equity" style="font-weight:bold;color:#4ecdc4;white-space:nowrap;font-size:10px;">$10,000</span>
+
+            <input type="text" class="rc-date" id="replay-date-input" style="width:132px;height:20px;padding:2px 4px;font-size:10px;" placeholder="DD/MM/YYYY HH:MM" title="Jump to date/time">
+            <button class="rc-btn" style="padding:2px 6px;font-size:10px;" title="Go to selected date" onclick="ReplayController.jumpToDate()">Go</button>
+
+            <span style="width:1px;height:14px;background:rgba(255,255,255,0.1);margin:0 2px;"></span>
+            <button class="rc-btn" style="padding:2px 5px;font-size:9px;opacity:0.7;" title="Jump back to live data" onclick="ReplayController.jumpToLive()">Live</button>
+            <button class="rc-btn rc-danger" style="padding:2px 5px;font-size:10px;" title="Exit replay (Esc)" onclick="ReplayController.exitReplay()">✕</button>
+        </div>
+    </div>
+
+    <!-- Replay Status Strip — diagnostics shown only during replay -->
+    <div class="replay-status-strip" id="replay-status-strip" style="display:none;">
+        <span class="replay-badge b-range" id="replay-regime">--</span>
+        <span class="rs-diag" id="replay-unc">u=--</span>
+        <span class="rs-diag" id="replay-mt">M_t=--</span>
+        <span class="replay-badge b-open" id="replay-gate">GATE OPEN</span>
+        <span class="rs-diag" id="replay-positions" style="opacity:0.7;">Pos 0</span>
+        <span class="or-status replay-status" id="replay-status" style="margin-left:auto;font-size:9px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+        <button class="rc-btn" id="replay-pipeline-btn" style="padding:1px 4px;font-size:8px;opacity:0.6;" title="Toggle TrustLedger pipeline" onclick="ReplayController.togglePipeline()">TL</button>
+        <button class="rc-btn" style="padding:1px 4px;font-size:8px;opacity:0.7;" title="Pipeline dock: live telemetry + protection ledger" onclick="ReplayController.togglePipelineDock()">🛡</button>
+    </div>
+
+    <!-- Pipeline Dock — live telemetry + counterfactual protection ledger -->
+    <div class="replay-pipeline-dock" id="replay-pipeline-dock" style="display:none;">
+        <div class="rpd-head">
+            <span class="rpd-title">🛡 TrustLedger Pipeline — LIVE</span>
+            <span class="rpd-badge b-open" id="rpd-gate">GATE OPEN</span>
+            <span class="rpd-stat" id="rpd-regime">--</span>
+            <span class="rpd-stat" id="rpd-u">u=--</span>
+            <span class="rpd-stat" id="rpd-mt">M_t=--</span>
+            <span class="rpd-blocked" id="rpd-blocked">0 blocked</span>
+            <span class="rpd-avoided" id="rpd-avoided">Avoided −$0.00</span>
+            <button class="rc-btn" style="margin-left:auto;font-size:9px;padding:1px 6px;" onclick="ReplayController.comparePipeline()">⚖ Compare ON vs OFF</button>
+            <button class="rc-btn" style="font-size:9px;padding:1px 6px;" onclick="ReplayController.togglePipelineDock()">−</button>
+        </div>
+        <div class="rpd-body">
+            <div class="rpd-left">
+                <canvas id="rpd-radar" width="150" height="150"></canvas>
+            </div>
+            <div class="rpd-right">
+                <table class="rpd-ledger">
+                    <thead>
+                        <tr><th>Blocked</th><th>Side</th><th>Size</th><th>Req@</th><th>Fill@</th><th>Would Close</th><th>Reason</th><th>Would P&amp;L</th><th>Avoided Loss</th></tr>
+                    </thead>
+                    <tbody id="rpd-ledger-body">
+                        <tr class="rpd-empty"><td colspan="9">No gate interventions yet — place an order while GATE BLOCKED to log a counterfactual.</td></tr>
+                    </tbody>
+                </table>
+                <div class="rpd-compare" id="rpd-compare" style="display:none;">
+                    <div class="rpd-cmp-col"><label>Pipeline ON</label><canvas id="rpd-on-canvas" height="72"></canvas></div>
+                    <div class="rpd-cmp-delta" id="rpd-delta"><span>Δ PnL</span><strong>--</strong><span>Δ DD</span><strong id="rpd-delta-dd">--</strong></div>
+                    <div class="rpd-cmp-col"><label>Pipeline OFF</label><canvas id="rpd-off-canvas" height="72"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Algo results dashboard (QuantConnect-style) -->
+    <div class="replay-algo-panel" id="replay-algo-results-panel" style="display:none;">
+        <div class="q-head">
+            <h3>Algo Backtest Results</h3>
+            <div class="q-symbol" id="q-symbol">-</div>
+            <button class="icon-btn-sm" onclick="ReplayController.closeAlgoResults()">✕</button>
+        </div>
+
+        <!-- Row 1: Core KPIs -->
+        <div class="q-kpis" id="q-kpis-core">
+            <div><span>Net P&amp;L</span><strong id="q-pnl">-</strong></div>
+            <div><span>Final Balance</span><strong id="q-balance">-</strong></div>
+            <div><span>Total Trades</span><strong id="q-trades">-</strong></div>
+            <div><span>Win Rate</span><strong id="q-winrate">-</strong></div>
+            <div><span>Sharpe</span><strong id="q-sharpe">-</strong></div>
+            <div><span>Sortino</span><strong id="q-sortino">-</strong></div>
+            <div><span>Calmar</span><strong id="q-calmar">-</strong></div>
+            <div><span>CAGR %</span><strong id="q-cagr">-</strong></div>
+            <div><span>Max Drawdown</span><strong id="q-drawdown">-</strong></div>
+            <div><span>Profit Factor</span><strong id="q-pf">-</strong></div>
+            <div><span>Avg Hold (bars)</span><strong id="q-holdtime">-</strong></div>
+            <div><span>Recovery</span><strong id="q-recovery">-</strong></div>
+        </div>
+
+        <!-- Compare panel (shown when compare mode is on) -->
+        <div class="q-compare-panel" id="q-compare-panel" style="display:none;">
+            <div class="q-compare-col">
+                <label>TrustLedger</label>
+                <canvas id="q-tl-canvas" height="80"></canvas>
+            </div>
+            <div class="q-compare-delta" id="q-delta-col">
+                <span>Δ Sharpe</span><strong id="q-delta-sharpe">-</strong>
+                <span>Δ DD</span><strong id="q-delta-dd">-</strong>
+                <span>Δ PnL</span><strong id="q-delta-pnl">-</strong>
+            </div>
+            <div class="q-compare-col">
+                <label>Standard</label>
+                <canvas id="q-std-canvas" height="80"></canvas>
+            </div>
+        </div>
+
+        <!-- Equity curve -->
+        <div class="q-chart-box">
+            <label>Equity Curve</label>
+            <canvas id="q-equity-canvas" height="150"></canvas>
+        </div>
+
+        <!-- Drawdown sub-chart -->
+        <div class="q-drawdown-box">
+            <label>Drawdown</label>
+            <canvas id="q-drawdown-canvas" height="80"></canvas>
+        </div>
+
+        <!-- Monthly returns heatmap -->
+        <div class="q-monthly-section" id="q-monthly-section" style="display:none;">
+            <label>Monthly Returns</label>
+            <div id="q-monthly-grid-container"></div>
+        </div>
+
+        <!-- Trades table -->
+        <div class="q-trades-box">
+            <label>Closed Trades</label>
+            <table class="q-trades-table">
+                <thead>
+                    <tr>
+                        <th>Side</th>
+                        <th>Entry Time</th>
+                        <th>Entry</th>
+                        <th>Exit</th>
+                        <th>Hold</th>
+                        <th>P&amp;L</th>
+                        <th>Exit Reason</th>
+                        <th>Regime</th>
+                    </tr>
+                </thead>
+                <tbody id="q-trades-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--========================================================================
+        USPTO PATENT INSPECTOR GLASSMORPHIC MODALS (Novel Mechanisms Visualizers)
+    =========================================================================-->
+    <!-- Modal 1: Provenance DAG Visualizer -->
+    <div class="patent-modal-overlay" id="patent-dag-modal" aria-hidden="true">
+        <div class="patent-modal">
+            <div class="patent-modal-head">
+                <h3>Provenance DAG Visualizer — W3C-PROV Causal Graph (Π_t)</h3>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-dag-modal')">✕</button>
+            </div>
+            <p class="patent-modal-sub">Structural provenance paths drive P-CRC anchor propagation. Hover a node to inspect BFS distance (d<sub>prov</sub>) and decay weight (w<sub>i</sub> = e<sup>-d/γ</sup>). Click a node to set the active anchor.</p>
+            <div class="patent-control-row">
+                <label>Topology</label>
+                <select id="topology-select">
+                    <option value="branching" selected>Parallel Branching DAG</option>
+                    <option value="sequential">Sequential Chain</option>
+                </select>
+                <label>Anchor Node</label>
+                <select id="anchor-select"></select>
+                <label>Decay Scale (γ)</label>
+                <input type="range" id="decay-scale" min="0.1" max="5.0" step="0.1" value="1.0">
+                <span id="decay-scale-val">1.0</span>
+            </div>
+            <div class="patent-canvas-wrap">
+                <canvas id="patent-dag-canvas" width="880" height="460"></canvas>
+            </div>
+            <div class="patent-inspect-bar" id="patent-dag-inspect-bar">Hover a node to inspect provenance distance &amp; weight.</div>
+            <div class="patent-modal-foot">
+                <button class="btn btn-secondary" id="btn-reset-graph">↺ Reset Graph</button>
+                <button class="btn btn-primary" id="btn-add-execution">+ Add Dynamic Exec Node</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: P-CRC Conformal Simulator -->
+    <div class="patent-modal-overlay" id="patent-pcrc-modal" aria-hidden="true">
+        <div class="patent-modal">
+            <div class="patent-modal-head">
+                <h3>P-CRC Conformal Simulator — Volatility Shock Recovery</h3>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-pcrc-modal')">✕</button>
+            </div>
+            <p class="patent-modal-sub">Active closed-loop controller (P-CRC) vs EWMA prior-art baseline. Green = P-CRC interval, dashed red = EWMA. P-CRC adapts in 4 bars; EWMA takes 18.</p>
+            <div class="patent-control-row">
+                <label>Shock</label>
+                <input type="range" id="regime-shock-slider" min="1" max="10" step="0.5" value="5">
+                <span id="vol-shock-val">5x</span>
+                <label>Slippage γ</label>
+                <input type="range" id="slippage-gamma" min="0" max="1" step="0.05" value="0.5">
+                <span id="slippage-gamma-val">0.50</span>
+                <label>Target Cov</label>
+                <input type="range" id="target-coverage" min="0.80" max="0.99" step="0.01" value="0.95">
+                <span id="target-cov-val">95%</span>
+                <button class="btn btn-primary btn-sm" id="btn-run-sim">▶ Run Sim</button>
+            </div>
+                    <div class="patent-chart-box"><canvas id="pcrc-chart"></canvas></div>
+                    <div class="patent-control-row">
+                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToPCRC()">⚡ Use Live Replay Bar</button>
+                        <span style="opacity:0.5;font-size:10px;">Feed the simulator the replay session's current uncertainty u and M_t.</span>
+                    </div>
+                    <div class="patent-kpi-row">
+                <div class="patent-kpi"><span>Empirical Coverage</span><strong id="pcrc-cov-out">--</strong></div>
+                <div class="patent-kpi"><span>Avg Interval Width</span><strong id="pcrc-width-out">--</strong></div>
+                <div class="patent-kpi"><span>Recovery Speed</span><strong id="pcrc-speed-out">--</strong></div>
+                <div class="patent-kpi"><span>Execution Loss Red.</span><strong id="pcrc-loss-out">--</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Meta-Cognitive Guardian Cockpit -->
+    <div class="patent-modal-overlay" id="patent-guardian-modal" aria-hidden="true">
+        <div class="patent-modal">
+            <div class="patent-modal-head">
+                <h3>Meta-Cognitive Guardian — Self-Awareness Vector Hull (M_t)</h3>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-guardian-modal')">✕</button>
+            </div>
+            <p class="patent-modal-sub">M_t = 1 − √(0.4(1−S<sub>feed</sub>)² + 0.4(1−S<sub>drift</sub>)² + 0.2(1−S<sub>regime</sub>)²). Below 0.65 the network-layer socket gate refuses the packet.</p>
+            <div class="patent-guardian-grid">
+                <div class="patent-guardian-left">
+                    <div class="patent-control-row">
+                        <label>Latency</label>
+                        <input type="range" id="feed-latency" min="10" max="3000" step="10" value="100">
+                        <span id="latency-val">100 ms</span>
+                    </div>
+                    <div class="patent-control-row">
+                        <label>Spread</label>
+                        <input type="range" id="spread-ratio" min="1" max="10" step="0.1" value="1">
+                        <span id="spread-val">1.0x</span>
+                    </div>
+                    <div class="patent-control-row">
+                        <label>Conf. Radius</label>
+                        <input type="range" id="conformal-radius-input" min="0.001" max="0.040" step="0.001" value="0.010">
+                        <span id="radius-val">0.010</span>
+                    </div>
+                    <div class="patent-control-row">
+                        <label>Regime</label>
+                        <select id="regime-select">
+                            <option value="TRENDING">TRENDING</option>
+                            <option value="RANGING">RANGING</option>
+                            <option value="HIGH_VOLATILITY">HIGH_VOLATILITY</option>
+                        </select>
+                        <label class="patent-check"><input type="checkbox" id="chk-feed-stale"> Stale Feed</label>
+                    </div>
+                    <div class="patent-chart-box"><canvas id="guardian-radar-chart"></canvas></div>
+                    <div class="patent-control-row">
+                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToGuardian()">⚡ Use Live Replay Bar</button>
+                        <span style="opacity:0.5;font-size:10px;">Render the guardian hull from the replay session's live regime / u / M_t.</span>
+                    </div>
+                </div>
+                <div class="patent-gate-panel">
+                    <div class="patent-gate-score">
+                        <span>Self-Awareness Score M_t</span>
+                        <strong id="guardian-score">--</strong>
+                    </div>
+                    <div class="gate-indicator" id="gate-indicator"></div>
+                    <div class="gate-status" id="guardian-status-text">--</div>
+                    <div class="gate-text" id="gate-text">--</div>
+                    <div class="gate-desc" id="gate-desc">--</div>
+                    <div class="patent-packet-wrap">
+                        <canvas id="packet-gate-canvas" width="360" height="150"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: R-EECR Evidential Fusion Studio -->
+    <div class="patent-modal-overlay" id="patent-reecr-modal" aria-hidden="true">
+        <div class="patent-modal">
+            <div class="patent-modal-head">
+                <h3>R-EECR Evidential Fusion Studio — Dempster Conflict Discounter</h3>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-reecr-modal')">✕</button>
+            </div>
+            <p class="patent-modal-sub">Regime entropy (H) modulates the Dempster conflict discount λ_t. Crank m₁ bull and m₂ bear up to trigger Zadeh's paradox — fused uncertainty grows and the guardian refuses.</p>
+            <div class="patent-control-row">
+                <label>m₁ Bull</label>
+                <input type="range" id="m1-bull" min="0" max="0.95" step="0.01" value="0.70">
+                <span id="m1-bull-val">0.70</span>
+                <label>m₂ Bear</label>
+                <input type="range" id="m2-bear" min="0" max="0.95" step="0.01" value="0.65">
+                <span id="m2-bear-val">0.65</span>
+                <label>m₃ Unc</label>
+                <input type="range" id="m3-unc" min="0" max="1" step="0.01" value="0.30">
+                <span id="m3-unc-val">0.30</span>
+            </div>
+            <div class="patent-kpi-row">
+                <div class="patent-kpi"><span>Conflict k</span><strong id="reecr-k-val">--</strong></div>
+                <div class="patent-kpi"><span>Regime Entropy H</span><strong id="reecr-h-val">--</strong></div>
+                <div class="patent-kpi"><span>Discount λ_t</span><strong id="reecr-lambda-val">--</strong></div>
+            </div>
+            <div class="patent-chart-box"><canvas id="reecr-fusion-chart"></canvas></div>
+            <div class="patent-control-row">
+                <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToREECR()">⚡ Use Live Replay Bar</button>
+                <span style="opacity:0.5;font-size:10px;">Fuse the replay session's live regime masses m₁/m₂/m₃.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 5: Claims Docket & Live Benchmark -->
+    <div class="patent-modal-overlay" id="claims-modal" aria-hidden="true">
+        <div class="patent-modal">
+            <div class="patent-modal-head">
+                <h3>Claims Docket — Live Empirical Benchmark Evidence</h3>
+                <button class="icon-btn-sm" id="close-claims-modal">✕</button>
+            </div>
+            <p class="patent-modal-sub">Every rejection in the Final Office Action was overcome (§101, §102, §103, §112). Below are live-computed benchmark results from the backend — not hardcoded.</p>
+            <div class="patent-claims-status">
+                <span class="patent-badge-ok">● NOTICE OF ALLOWANCE RECOMMENDED</span>
+                <span>Final Office Action — All Rejections Overcome</span>
+            </div>
+            <div class="patent-bench-row">
+                <button class="btn btn-primary btn-sm" id="btn-run-benchmark" onclick="runLiveBenchmark()">▶ Run Live Benchmark</button>
+                <span class="patent-bench-status" id="benchmark-status">Click to compute evidence from /api/v1/benchmark</span>
+            </div>
+            <div class="patent-bench-results" id="benchmark-results"></div>
+            <div class="patent-modal-foot">
+                <button class="btn btn-secondary" id="close-modal-btn">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
-    <script src="dag_renderer.js?v=20260730_01"></script>
-    <script src="orderflow_chart.js?v=20260730_01"></script>
-    <script src="workspace_engine.js?v=20260730_01"></script>
-    <script src="broker_engine.js?v=20260730_01"></script>
-    <script src="trading_engine.js?v=20260730_01"></script>
-    <script src="pane_chart_manager.js?v=20260730_01"></script>
-    <script src="app.js?v=20260730_01"></script>
+    <script src="dag_renderer.js?v=20260818_phase8c_v3"></script>
+    <script src="orderflow_chart.js?v=20260818_phase8c_v3"></script>
+    <script src="replay_engine.js?v=20260818_phase8c_v3"></script>
+    <script src="workspace_engine.js?v=20260818_phase8c_v3"></script>
+    <script src="broker_engine.js?v=20260818_phase8c_v3"></script>
+    <script src="trading_engine.js?v=20260818_phase8c_v3"></script>
+    <script src="pane_chart_manager.js?v=20260818_phase8c_v3"></script>
+    <script src="app.js?v=20260818_phase8c_v3"></script>
 </body>
 </html>

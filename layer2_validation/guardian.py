@@ -85,11 +85,16 @@ class MetaCognitiveGuardian:
         conformal_radius: float,
         regime: Regime,
         regime_entropy: float = 0.2,
-        brier_score: Optional[float] = None
+        brier_score: Optional[float] = None,
+        epistemic_uncertainty: float = 0.0
     ) -> GuardianDecision:
         s_feed = self.evaluate_feed_sanity(feed_health)
         s_drift = self.evaluate_calibration_drift(conformal_radius, brier_score)
         s_regime = self.evaluate_regime_fit(regime, regime_entropy)
+        
+        # Penalize regime health if EDL model exhibits high epistemic uncertainty u
+        if epistemic_uncertainty > 0.0:
+            s_regime = max(0.0, s_regime - epistemic_uncertainty * 0.4)
 
         # Compute Non-Linear Convex Vector Hull distance from nominal safety origin (1,1,1)
         # M_t = 1 - sqrt( 0.4 * (1 - S_feed)^2 + 0.4 * (1 - S_drift)^2 + 0.2 * (1 - S_regime)^2 )
@@ -99,6 +104,7 @@ class MetaCognitiveGuardian:
             "s_feed": s_feed,
             "s_drift": s_drift,
             "s_regime": s_regime,
+            "epistemic_uncertainty_u": epistemic_uncertainty,
             "vector_hull_distance": math.sqrt(dist_sq),
             "m_t": m_t,
             "conformal_radius": conformal_radius

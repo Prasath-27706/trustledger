@@ -73,7 +73,7 @@ def test_mt5_execution_gateway_submit_order():
             take_profit=1.0950
         )
 
-        assert success is True
+        assert success == 482093
         mock_post.assert_called_once()
         args, kwargs = mock_post.call_args
         assert kwargs["json"]["symbol"] == "EURUSD"

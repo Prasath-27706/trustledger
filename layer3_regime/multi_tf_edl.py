@@ -1,0 +1,127 @@
+"""
+Per-timeframe EDL inference with OOD detection.
+
+Each timeframe has its own model weights, normalisation stats, and metadata.
+"""
+import os
+import json
+import numpy as np
+from typing import Dict, Optional
+from pathlib import Path
+
+_MODELS_ROOT = Path(__file__).resolve().parent.parent / "models"
+_TF_DIR = {"1m": "1m", "5m": "5m", "15m": "15m", "1H": "1h", "4H": "4h", "1D": "1d"}
+_FEATURE_NAMES = ["ATR/close", "ADX", "RealVol", "LogReturn"]
+_REGIME_NAMES = ["trending", "ranging", "high_volatility"]
+_INPUT_DIM = 4
+_K = 3
+
+
+def _softplus(z):
+    return np.log1p(np.exp(np.clip(z, -20.0, 20.0)))
+
+
+class MultiTimeframeEDL:
+    """Per-timeframe EDL model manager."""
+
+    def __init__(self):
+        self._cache: Dict[str, dict] = {}
+
+    def _load_tf(self, timeframe: str) -> Optional[dict]:
+        if timeframe in self._cache:
+            return self._cache[timeframe]
+        tf_dir = _TF_DIR.get(timeframe)
+        if not tf_dir:
+            return None
+        model_dir = _MODELS_ROOT / tf_dir
+        weights_path = model_dir / "edl_weights.npz"
+        norm_path = model_dir / "edl_norm_stats.npz"
+        meta_path = model_dir / "edl_weights_meta.json"
+        if not (weights_path.exists() and norm_path.exists() and meta_path.exists()):
+            return None
+        w = np.load(weights_path)
+        n = np.load(norm_path)
+        with open(meta_path) as f:
+            meta = json.load(f)
+        entry = {
+            "W1": w["W1"], "b1": w["b1"],
+            "W2": w["W2"], "b2": w["b2"],
+            "W3": w["W3"], "b3": w["b3"],
+            "mu": n["mu"], "sigma": n["sigma"],
+            "meta": meta,
+        }
+        self._cache[timeframe] = entry
+        return entry
+
+    def predict(self, features_4d: np.ndarray, timeframe: str) -> Optional[dict]:
+        """
+        Run EDL inference for a specific timeframe.
+
+        features_4d: (4,) array of [ATR/close, ADX, RealVol, LogReturn]
+                     ALREADY NORMALISED with the timeframe's own scaler.
+
+        Returns dict with regime, beliefs, uncertainty, OOD info, or None.
+        """
+        entry = self._load_tf(timeframe)
+        if entry is None:
+            return None
+        x = np.array(features_4d, dtype=np.float64).reshape(1, -1)
+        x = ((x - entry["mu"]) / entry["sigma"]).astype(np.float32)
+        W1, b1 = entry["W1"], entry["b1"]
+        W2, b2 = entry["W2"], entry["b2"]
+        W3, b3 = entry["W3"], entry["b3"]
+        z1 = x @ W1 + b1
+        a1 = np.maximum(0, z1)
+        z2 = a1 @ W2 + b2
+        a2 = np.maximum(0, z2)
+        logits = a2 @ W3 + b3
+        evidence = _softplus(logits)
+        alphas = evidence + 1.0
+        S = float(np.sum(alphas))
+        u = _K / S
+        beliefs = {r: float(alphas[0, i] / S) for i, r in enumerate(_REGIME_NAMES)}
+        evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(_REGIME_NAMES)}
+        max_idx = int(np.argmax(alphas))
+        predicted_regime = _REGIME_NAMES[max_idx]
+        raw_z = (x[0] - 0)  # already normalised, so x IS the z-score
+        ood_score = float(np.mean(np.abs(raw_z)))
+        if ood_score > 3.0:
+            dist_status = "SEVERELY_OOD"
+        elif ood_score > 2.0:
+            dist_status = "OUT_OF_DISTRIBUTION"
+        elif ood_score > 1.5:
+            dist_status = "MARGINAL"
+        else:
+            dist_status = "IN_DISTRIBUTION"
+        return {
+            "predicted_regime": predicted_regime,
+            "beliefs": beliefs,
+            "evidence_alphas": evidence_dict,
+            "total_evidence_S": S,
+            "epistemic_uncertainty_u": round(u, 6),
+            "ood_score": round(ood_score, 4),
+            "distribution_status": dist_status,
+            "model_timeframe": timeframe,
+        }
+
+    def predict_raw(self, atr_close: float, adx: float, rv: float, lr: float,
+                    timeframe: str) -> Optional[dict]:
+        """Convenience: predict from raw (un-normalised) feature values."""
+        raw = np.array([atr_close, adx, rv, lr], dtype=np.float64)
+        return self.predict(raw, timeframe)
+
+    def list_available(self):
+        """Return list of timeframes with trained models."""
+        available = []
+        for tf, d in _TF_DIR.items():
+            model_dir = _MODELS_ROOT / d
+            if (model_dir / "edl_weights.npz").exists():
+                available.append(tf)
+        return available
+
+    def reload(self, timeframe: str = None):
+        """Clear cache so next predict() reloads from disk."""
+        if timeframe:
+            self._cache.pop(timeframe, None)
+        else:
+            self._cache.clear()

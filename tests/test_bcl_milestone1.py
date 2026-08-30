@@ -104,7 +104,7 @@ async def test_mt5_connector_lifecycle():
 
     symbols = await connector.get_symbols()
     assert len(symbols) > 0
-    assert any(s.symbol_id == "EURUSD" for s in symbols)
+    assert any(s.symbol_id == "EURUSD" or s.symbol_id == "EURUSD.m" for s in symbols)
 
     # Wait for background tick polling
     await asyncio.sleep(0.3)

@@ -49,7 +49,7 @@ def test_api_get_symbols():
     assert data["status"] == "success"
     assert "symbols" in data
     assert len(data["symbols"]) > 0
-    assert "EURUSD" in data["symbols"]
+    assert "EURUSD" in data["symbols"] or "EURUSD.m" in data["symbols"]
 
 
 def test_api_get_history():

@@ -1,0 +1,254 @@
+{
+  "1m": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 55.37,
+      "LOWVOL_TRENDING_pct": 16.15,
+      "HIGHVOL_RANGING_pct": 13.4,
+      "HIGHVOL_TRENDING_pct": 15.06,
+      "highvol_trending_n": 30113
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 61.08,
+      "LOWVOL_TRENDING_pct": 21.53,
+      "HIGHVOL_RANGING_pct": 7.69,
+      "HIGHVOL_TRENDING_pct": 9.67,
+      "highvol_trending_n": 19341
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 61.07,
+      "LOWVOL_TRENDING_pct": 10.45,
+      "HIGHVOL_RANGING_pct": 16.4,
+      "HIGHVOL_TRENDING_pct": 12.06,
+      "highvol_trending_n": 24114
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 68.12,
+      "LOWVOL_TRENDING_pct": 14.49,
+      "HIGHVOL_RANGING_pct": 9.35,
+      "HIGHVOL_TRENDING_pct": 8.02,
+      "highvol_trending_n": 16030
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.00065,
+      "median_abs_ret_LOWVOL_TREND": 0.0003,
+      "mean_dir_cons_HV_TREND": 0.7181,
+      "mean_dir_cons_LOWVOL_TREND": 0.6672
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.0008,
+      "median_abs_ret_LOWVOL_TREND": 0.00034,
+      "mean_dir_cons_HV_TREND": 0.7291,
+      "mean_dir_cons_LOWVOL_TREND": 0.675
+    }
+  },
+  "5m": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 66.53,
+      "LOWVOL_TRENDING_pct": 8.85,
+      "HIGHVOL_RANGING_pct": 12.89,
+      "HIGHVOL_TRENDING_pct": 11.7,
+      "highvol_trending_n": 23400
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 73.62,
+      "LOWVOL_TRENDING_pct": 13.08,
+      "HIGHVOL_RANGING_pct": 5.8,
+      "HIGHVOL_TRENDING_pct": 7.48,
+      "highvol_trending_n": 14956
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 71.29,
+      "LOWVOL_TRENDING_pct": 4.09,
+      "HIGHVOL_RANGING_pct": 16.6,
+      "HIGHVOL_TRENDING_pct": 7.99,
+      "highvol_trending_n": 15987
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 80.16,
+      "LOWVOL_TRENDING_pct": 6.54,
+      "HIGHVOL_RANGING_pct": 7.73,
+      "HIGHVOL_TRENDING_pct": 5.55,
+      "highvol_trending_n": 11092
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.00212,
+      "median_abs_ret_LOWVOL_TREND": 0.0011,
+      "mean_dir_cons_HV_TREND": 0.6481,
+      "mean_dir_cons_LOWVOL_TREND": 0.6316
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.00254,
+      "median_abs_ret_LOWVOL_TREND": 0.00126,
+      "mean_dir_cons_HV_TREND": 0.6469,
+      "mean_dir_cons_LOWVOL_TREND": 0.6376
+    }
+  },
+  "15m": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 58.71,
+      "LOWVOL_TRENDING_pct": 9.19,
+      "HIGHVOL_RANGING_pct": 16.62,
+      "HIGHVOL_TRENDING_pct": 15.46,
+      "highvol_trending_n": 30916
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 66.48,
+      "LOWVOL_TRENDING_pct": 13.39,
+      "HIGHVOL_RANGING_pct": 8.85,
+      "HIGHVOL_TRENDING_pct": 11.25,
+      "highvol_trending_n": 22503
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 63.29,
+      "LOWVOL_TRENDING_pct": 4.6,
+      "HIGHVOL_RANGING_pct": 21.2,
+      "HIGHVOL_TRENDING_pct": 10.87,
+      "highvol_trending_n": 21742
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 72.77,
+      "LOWVOL_TRENDING_pct": 7.1,
+      "HIGHVOL_RANGING_pct": 11.72,
+      "HIGHVOL_TRENDING_pct": 8.38,
+      "highvol_trending_n": 16757
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.00373,
+      "median_abs_ret_LOWVOL_TREND": 0.00176,
+      "mean_dir_cons_HV_TREND": 0.637,
+      "mean_dir_cons_LOWVOL_TREND": 0.624
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.00425,
+      "median_abs_ret_LOWVOL_TREND": 0.00204,
+      "mean_dir_cons_HV_TREND": 0.6333,
+      "mean_dir_cons_LOWVOL_TREND": 0.6312
+    }
+  },
+  "1H": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 39.72,
+      "LOWVOL_TRENDING_pct": 9.22,
+      "HIGHVOL_RANGING_pct": 28.0,
+      "HIGHVOL_TRENDING_pct": 23.02,
+      "highvol_trending_n": 37096
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 47.52,
+      "LOWVOL_TRENDING_pct": 12.76,
+      "HIGHVOL_RANGING_pct": 20.2,
+      "HIGHVOL_TRENDING_pct": 19.48,
+      "highvol_trending_n": 31399
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 43.49,
+      "LOWVOL_TRENDING_pct": 5.45,
+      "HIGHVOL_RANGING_pct": 34.61,
+      "HIGHVOL_TRENDING_pct": 16.41,
+      "highvol_trending_n": 26453
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 52.65,
+      "LOWVOL_TRENDING_pct": 7.63,
+      "HIGHVOL_RANGING_pct": 25.45,
+      "HIGHVOL_TRENDING_pct": 14.24,
+      "highvol_trending_n": 22941
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.00508,
+      "median_abs_ret_LOWVOL_TREND": 0.00243,
+      "mean_dir_cons_HV_TREND": 0.6057,
+      "mean_dir_cons_LOWVOL_TREND": 0.5459
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.00537,
+      "median_abs_ret_LOWVOL_TREND": 0.0028,
+      "mean_dir_cons_HV_TREND": 0.6047,
+      "mean_dir_cons_LOWVOL_TREND": 0.5641
+    }
+  },
+  "4H": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 29.68,
+      "LOWVOL_TRENDING_pct": 11.52,
+      "HIGHVOL_RANGING_pct": 29.61,
+      "HIGHVOL_TRENDING_pct": 29.04,
+      "highvol_trending_n": 11587
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 41.31,
+      "LOWVOL_TRENDING_pct": 18.42,
+      "HIGHVOL_RANGING_pct": 17.99,
+      "HIGHVOL_TRENDING_pct": 22.14,
+      "highvol_trending_n": 8833
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 33.67,
+      "LOWVOL_TRENDING_pct": 7.53,
+      "HIGHVOL_RANGING_pct": 37.61,
+      "HIGHVOL_TRENDING_pct": 21.04,
+      "highvol_trending_n": 8395
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 47.57,
+      "LOWVOL_TRENDING_pct": 12.16,
+      "HIGHVOL_RANGING_pct": 23.71,
+      "HIGHVOL_TRENDING_pct": 16.41,
+      "highvol_trending_n": 6547
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.00973,
+      "median_abs_ret_LOWVOL_TREND": 0.00505,
+      "mean_dir_cons_HV_TREND": 0.6144,
+      "mean_dir_cons_LOWVOL_TREND": 0.4878
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.01052,
+      "median_abs_ret_LOWVOL_TREND": 0.00595,
+      "mean_dir_cons_HV_TREND": 0.6312,
+      "mean_dir_cons_LOWVOL_TREND": 0.5151
+    }
+  },
+  "1D": {
+    "t0.4_hv1.0": {
+      "LOWVOL_RANGING_pct": 42.15,
+      "LOWVOL_TRENDING_pct": 5.77,
+      "HIGHVOL_RANGING_pct": 26.24,
+      "HIGHVOL_TRENDING_pct": 24.82,
+      "highvol_trending_n": 1415
+    },
+    "t0.4_hv1.25": {
+      "LOWVOL_RANGING_pct": 57.39,
+      "LOWVOL_TRENDING_pct": 13.61,
+      "HIGHVOL_RANGING_pct": 11.0,
+      "HIGHVOL_TRENDING_pct": 16.98,
+      "highvol_trending_n": 968
+    },
+    "t0.5_hv1.0": {
+      "LOWVOL_RANGING_pct": 45.48,
+      "LOWVOL_TRENDING_pct": 2.44,
+      "HIGHVOL_RANGING_pct": 34.68,
+      "HIGHVOL_TRENDING_pct": 16.38,
+      "highvol_trending_n": 934
+    },
+    "t0.5_hv1.25": {
+      "LOWVOL_RANGING_pct": 64.48,
+      "LOWVOL_TRENDING_pct": 6.53,
+      "HIGHVOL_RANGING_pct": 15.68,
+      "HIGHVOL_TRENDING_pct": 12.3,
+      "highvol_trending_n": 701
+    },
+    "behaviour_t0.40_hv1.0": {
+      "median_abs_ret_HV_TREND": 0.02742,
+      "median_abs_ret_LOWVOL_TREND": 0.0174,
+      "mean_dir_cons_HV_TREND": 0.6782,
+      "mean_dir_cons_LOWVOL_TREND": 0.6523
+    },
+    "behaviour_t0.40_hv1.25": {
+      "median_abs_ret_HV_TREND": 0.03038,
+      "median_abs_ret_LOWVOL_TREND": 0.01975,
+      "mean_dir_cons_HV_TREND": 0.6847,
+      "mean_dir_cons_LOWVOL_TREND": 0.659
+    }
+  }
+}

@@ -173,6 +173,25 @@ class MT5Broker extends BaseBrokerAdapter {
         }
     }
 
+    async getAccountInfo() {
+        try {
+            const data = await this._fetch(`/account?account_id=${encodeURIComponent(this._creds?.account || 'main')}`);
+            if (data.status === 'success') {
+                this._accountInfo = {
+                    accountId: data.account_id || this._creds?.account || 'MT5_Connected',
+                    balance: data.balance ?? this._accountInfo.balance,
+                    equity: data.equity ?? this._accountInfo.equity,
+                    dailyPnl: data.daily_pnl ?? 0,
+                    openPositions: data.open_positions || {},
+                    connected: true
+                };
+            }
+        } catch (e) {
+            // fall back to last known values
+        }
+        return { ...this._accountInfo };
+    }
+
     async disconnect() {
         this.status = BROKER_STATUS.DISCONNECTED;
         this._accountInfo.connected = false;
@@ -181,7 +200,7 @@ class MT5Broker extends BaseBrokerAdapter {
 
     async submitOrder(order) {
         try {
-            const data = await this._fetch('/order/send', {
+            const data = await this._fetch('/order', {
                 method: 'POST',
                 body: JSON.stringify({
                     account_id: this._creds?.account || 'main',
@@ -190,13 +209,12 @@ class MT5Broker extends BaseBrokerAdapter {
                     volume: order.volume,
                     stop_loss: order.stopLoss,
                     take_profit: order.takeProfit,
-                    type: order.type
                 })
             });
             if (data.status === 'success') {
                 this._emit('orderFilled', { ticket: data.ticket, fillPrice: data.fill_price || 0 });
             }
-            return data;
+            return { ...data, order_id: data.ticket };
         } catch (err) {
             return { status: 'error', message: err.message };
         }
@@ -204,9 +222,9 @@ class MT5Broker extends BaseBrokerAdapter {
 
     async closePosition(ticket) {
         try {
-            const data = await this._fetch('/order/close', {
+            const data = await this._fetch('/close', {
                 method: 'POST',
-                body: JSON.stringify({ ticket })
+                body: JSON.stringify({ account_id: this._creds?.account || 'main' })
             });
             return data;
         } catch (err) {

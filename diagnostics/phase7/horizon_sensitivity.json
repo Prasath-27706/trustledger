@@ -1,0 +1,269 @@
+{
+  "1H": {
+    "5": {
+      "H": 5,
+      "fixed_125": {
+        "pos_rate": 0.3552,
+        "rf": {
+          "acc": 0.7345,
+          "bal_acc": 0.6784,
+          "f1_pos": 0.5647,
+          "roc_auc": 0.7777,
+          "pr_auc": 0.6971,
+          "recall@fpr5": 0.346,
+          "recall@fpr10": 0.4393,
+          "pred_pos_rate": 0.2548
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2629,
+        "rf": {
+          "acc": 0.7991,
+          "bal_acc": 0.6649,
+          "f1_pos": 0.4999,
+          "roc_auc": 0.7854,
+          "pr_auc": 0.638,
+          "recall@fpr5": 0.3775,
+          "recall@fpr10": 0.4679,
+          "pred_pos_rate": 0.1389
+        }
+      }
+    },
+    "10": {
+      "H": 10,
+      "fixed_125": {
+        "pos_rate": 0.4096,
+        "rf": {
+          "acc": 0.733,
+          "bal_acc": 0.7313,
+          "f1_pos": 0.6889,
+          "roc_auc": 0.8092,
+          "pr_auc": 0.7804,
+          "recall@fpr5": 0.4095,
+          "recall@fpr10": 0.5186,
+          "pred_pos_rate": 0.4487
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2659,
+        "rf": {
+          "acc": 0.8201,
+          "bal_acc": 0.7119,
+          "f1_pos": 0.5871,
+          "roc_auc": 0.8404,
+          "pr_auc": 0.7279,
+          "recall@fpr5": 0.4683,
+          "recall@fpr10": 0.5607,
+          "pred_pos_rate": 0.1697
+        }
+      }
+    },
+    "20": {
+      "H": 20,
+      "fixed_125": {
+        "pos_rate": 0.4479,
+        "rf": {
+          "acc": 0.7365,
+          "bal_acc": 0.7399,
+          "f1_pos": 0.7242,
+          "roc_auc": 0.8222,
+          "pr_auc": 0.8181,
+          "recall@fpr5": 0.4452,
+          "recall@fpr10": 0.5468,
+          "pred_pos_rate": 0.5073
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2722,
+        "rf": {
+          "acc": 0.8361,
+          "bal_acc": 0.7385,
+          "f1_pos": 0.6352,
+          "roc_auc": 0.8547,
+          "pr_auc": 0.7671,
+          "recall@fpr5": 0.5283,
+          "recall@fpr10": 0.6056,
+          "pred_pos_rate": 0.1771
+        }
+      }
+    }
+  },
+  "4H": {
+    "5": {
+      "H": 5,
+      "fixed_125": {
+        "pos_rate": 0.4008,
+        "rf": {
+          "acc": 0.6524,
+          "bal_acc": 0.6342,
+          "f1_pos": 0.5557,
+          "roc_auc": 0.6925,
+          "pr_auc": 0.6126,
+          "recall@fpr5": 0.2079,
+          "recall@fpr10": 0.3024,
+          "pred_pos_rate": 0.3814
+        }
+      },
+      "q75": {
+        "pos_rate": 0.256,
+        "rf": {
+          "acc": 0.7561,
+          "bal_acc": 0.5628,
+          "f1_pos": 0.2591,
+          "roc_auc": 0.6918,
+          "pr_auc": 0.4495,
+          "recall@fpr5": 0.1882,
+          "recall@fpr10": 0.2775,
+          "pred_pos_rate": 0.0733
+        }
+      }
+    },
+    "10": {
+      "H": 10,
+      "fixed_125": {
+        "pos_rate": 0.4026,
+        "rf": {
+          "acc": 0.6446,
+          "bal_acc": 0.6404,
+          "f1_pos": 0.5838,
+          "roc_auc": 0.6902,
+          "pr_auc": 0.6097,
+          "recall@fpr5": 0.1964,
+          "recall@fpr10": 0.3105,
+          "pred_pos_rate": 0.4513
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2608,
+        "rf": {
+          "acc": 0.7533,
+          "bal_acc": 0.5986,
+          "f1_pos": 0.3678,
+          "roc_auc": 0.6993,
+          "pr_auc": 0.4725,
+          "recall@fpr5": 0.1963,
+          "recall@fpr10": 0.3359,
+          "pred_pos_rate": 0.1295
+        }
+      }
+    },
+    "20": {
+      "H": 20,
+      "fixed_125": {
+        "pos_rate": 0.4268,
+        "rf": {
+          "acc": 0.6643,
+          "bal_acc": 0.6668,
+          "f1_pos": 0.6348,
+          "roc_auc": 0.7393,
+          "pr_auc": 0.7039,
+          "recall@fpr5": 0.3112,
+          "recall@fpr10": 0.4347,
+          "pred_pos_rate": 0.4923
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2586,
+        "rf": {
+          "acc": 0.7811,
+          "bal_acc": 0.6627,
+          "f1_pos": 0.4965,
+          "roc_auc": 0.7478,
+          "pr_auc": 0.5433,
+          "recall@fpr5": 0.3204,
+          "recall@fpr10": 0.4243,
+          "pred_pos_rate": 0.1762
+        }
+      }
+    }
+  },
+  "15m": {
+    "5": {
+      "H": 5,
+      "fixed_125": {
+        "pos_rate": 0.1687,
+        "rf": {
+          "acc": 0.8402,
+          "bal_acc": 0.5308,
+          "f1_pos": 0.1191,
+          "roc_auc": 0.6767,
+          "pr_auc": 0.3458,
+          "recall@fpr5": 0.1836,
+          "recall@fpr10": 0.2577,
+          "pred_pos_rate": 0.0128
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2459,
+        "rf": {
+          "acc": 0.7643,
+          "bal_acc": 0.5239,
+          "f1_pos": 0.0959,
+          "roc_auc": 0.6772,
+          "pr_auc": 0.4194,
+          "recall@fpr5": 0.1582,
+          "recall@fpr10": 0.2422,
+          "pred_pos_rate": 0.0148
+        }
+      }
+    },
+    "10": {
+      "H": 10,
+      "fixed_125": {
+        "pos_rate": 0.1894,
+        "rf": {
+          "acc": 0.8282,
+          "bal_acc": 0.5506,
+          "f1_pos": 0.1862,
+          "roc_auc": 0.6962,
+          "pr_auc": 0.4228,
+          "recall@fpr5": 0.2247,
+          "recall@fpr10": 0.3055,
+          "pred_pos_rate": 0.0217
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2402,
+        "rf": {
+          "acc": 0.7784,
+          "bal_acc": 0.5416,
+          "f1_pos": 0.1571,
+          "roc_auc": 0.693,
+          "pr_auc": 0.4568,
+          "recall@fpr5": 0.1957,
+          "recall@fpr10": 0.2777,
+          "pred_pos_rate": 0.0227
+        }
+      }
+    },
+    "20": {
+      "H": 20,
+      "fixed_125": {
+        "pos_rate": 0.2226,
+        "rf": {
+          "acc": 0.8118,
+          "bal_acc": 0.5806,
+          "f1_pos": 0.2793,
+          "roc_auc": 0.718,
+          "pr_auc": 0.515,
+          "recall@fpr5": 0.2762,
+          "recall@fpr10": 0.3474,
+          "pred_pos_rate": 0.0385
+        }
+      },
+      "q75": {
+        "pos_rate": 0.2315,
+        "rf": {
+          "acc": 0.8033,
+          "bal_acc": 0.5781,
+          "f1_pos": 0.2721,
+          "roc_auc": 0.7163,
+          "pr_auc": 0.5194,
+          "recall@fpr5": 0.2701,
+          "recall@fpr10": 0.3475,
+          "pred_pos_rate": 0.0388
+        }
+      }
+    }
+  }
+}

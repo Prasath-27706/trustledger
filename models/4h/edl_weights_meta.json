@@ -1,0 +1,34 @@
+{
+  "input_dim": 4,
+  "hidden_dim": 64,
+  "num_classes": 3,
+  "timeframe": "4H",
+  "prediction_horizon": 10,
+  "label_definition": "forward-looking: TRENDING=efficiency>0.5, RANGING=efficiency<=0.3, HIGH_VOL=range>2xATR",
+  "training_samples": 28688,
+  "val_samples": 7172,
+  "holdout_samples": 3984,
+  "best_val_acc": 0.88218070273285,
+  "holdout_acc": 0.875,
+  "vol_75th": 0.0023955432698130608,
+  "feature_names": [
+    "ATR/close",
+    "ADX",
+    "RealVol",
+    "LogReturn"
+  ],
+  "label_names": [
+    "TRENDING",
+    "RANGING",
+    "HIGH_VOLATILITY"
+  ],
+  "bars_per_candle": 240,
+  "wf_folds": 5,
+  "wf_holdout_pct": 0.1,
+  "wf_fold_accs": [
+    0.8763245956497491,
+    0.8805075292805354,
+    0.865170105967652,
+    0.88218070273285
+  ]
+}

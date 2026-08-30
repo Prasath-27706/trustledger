@@ -1,0 +1,11 @@
+{"ts": 1787060490.9899266, "event": "disarm_attempt", "result": "WRONG_PIN", "state_after": "armed", "meta": {"pin_ok": false}}
+{"ts": 1787060491.002215, "event": "disarm_attempt", "result": "PENDING", "state_after": "pending_disarm", "meta": {"pin_ok": true, "pending_until": 1787060791.002203, "delay_s": 300.0}}
+{"ts": 1787060491.0361736, "event": "disarm_cancelled", "result": "ARMED", "state_after": "armed", "meta": {}}
+{"ts": 1787060491.079052, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.01}}
+{"ts": 1787060511.8958735, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.01}}
+{"ts": 1787060511.940375, "event": "order_refused", "result": "R_EECR_REFUSAL_MASS", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.01}}
+{"ts": 1787060511.9627962, "event": "order_refused", "result": "STALE_MARKET_FEED", "state_after": "armed", "meta": {"unguarded": false, "m_t": 0.3468384579600541, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.01}}
+{"ts": 1787062099.3571992, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.01}}
+{"ts": 1787125530.0555863, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "XAUUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1787125537.4685876, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "XAUUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1787675870.3839097, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}

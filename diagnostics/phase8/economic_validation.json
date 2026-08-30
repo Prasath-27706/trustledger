@@ -1,0 +1,207 @@
+{
+  "15m": {
+    "thr_wf_q75": 1.1467,
+    "edl_k2": {
+      "all": {
+        "n": 18160,
+        "median_norm_ratio": 0.8054,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 32.76,
+        "hit_rate_vs_priced_premium_pct": 45.86,
+        "mean_pnl_units_winsorised": 0.0539
+      },
+      "top_decile_score": {
+        "n": 1816,
+        "median_norm_ratio": 1.0168,
+        "lift_median_vs_all": 1.263,
+        "expansion_rate_pct": 50.77,
+        "hit_rate_vs_priced_premium_pct": 63.05,
+        "mean_pnl_units_winsorised": 0.3599
+      },
+      "non_signal": {
+        "n": 18160,
+        "median_norm_ratio": 0.8054,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 32.76,
+        "hit_rate_vs_priced_premium_pct": 45.86,
+        "mean_pnl_units_winsorised": 0.0539
+      }
+    },
+    "rf": {
+      "all": {
+        "n": 18160,
+        "median_norm_ratio": 0.8054,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 32.76,
+        "hit_rate_vs_priced_premium_pct": 45.86,
+        "mean_pnl_units_winsorised": 0.0539
+      },
+      "signal_p>=0.5": {
+        "n": 116,
+        "median_norm_ratio": 3.018,
+        "lift_median_vs_all": 3.747,
+        "expansion_rate_pct": 97.41,
+        "hit_rate_vs_priced_premium_pct": 98.28,
+        "mean_pnl_units_winsorised": 1.9369
+      },
+      "top_decile_score": {
+        "n": 1816,
+        "median_norm_ratio": 1.0181,
+        "lift_median_vs_all": 1.264,
+        "expansion_rate_pct": 51.27,
+        "hit_rate_vs_priced_premium_pct": 62.94,
+        "mean_pnl_units_winsorised": 0.4075
+      },
+      "non_signal": {
+        "n": 18044,
+        "median_norm_ratio": 0.8022,
+        "lift_median_vs_all": 0.996,
+        "expansion_rate_pct": 32.35,
+        "hit_rate_vs_priced_premium_pct": 45.52,
+        "mean_pnl_units_winsorised": 0.0418
+      }
+    }
+  },
+  "1H": {
+    "thr_wf_q75": 1.7134,
+    "edl_k2": {
+      "all": {
+        "n": 16109,
+        "median_norm_ratio": 1.0368,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 51.92,
+        "hit_rate_vs_priced_premium_pct": 47.92,
+        "mean_pnl_units_winsorised": 0.5424
+      },
+      "signal_p>=0.5": {
+        "n": 2790,
+        "median_norm_ratio": 2.861,
+        "lift_median_vs_all": 2.759,
+        "expansion_rate_pct": 89.21,
+        "hit_rate_vs_priced_premium_pct": 88.03,
+        "mean_pnl_units_winsorised": 3.1958
+      },
+      "top_decile_score": {
+        "n": 1611,
+        "median_norm_ratio": 4.5324,
+        "lift_median_vs_all": 4.372,
+        "expansion_rate_pct": 96.71,
+        "hit_rate_vs_priced_premium_pct": 96.71,
+        "mean_pnl_units_winsorised": 4.8576
+      },
+      "non_signal": {
+        "n": 13319,
+        "median_norm_ratio": 0.8957,
+        "lift_median_vs_all": 0.864,
+        "expansion_rate_pct": 44.1,
+        "hit_rate_vs_priced_premium_pct": 39.52,
+        "mean_pnl_units_winsorised": -0.0134
+      }
+    },
+    "rf": {
+      "all": {
+        "n": 16109,
+        "median_norm_ratio": 1.0368,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 51.92,
+        "hit_rate_vs_priced_premium_pct": 47.92,
+        "mean_pnl_units_winsorised": 0.5424
+      },
+      "signal_p>=0.5": {
+        "n": 2731,
+        "median_norm_ratio": 2.9333,
+        "lift_median_vs_all": 2.829,
+        "expansion_rate_pct": 89.49,
+        "hit_rate_vs_priced_premium_pct": 88.54,
+        "mean_pnl_units_winsorised": 3.2634
+      },
+      "top_decile_score": {
+        "n": 1611,
+        "median_norm_ratio": 4.6025,
+        "lift_median_vs_all": 4.439,
+        "expansion_rate_pct": 96.9,
+        "hit_rate_vs_priced_premium_pct": 96.83,
+        "mean_pnl_units_winsorised": 4.8906
+      },
+      "non_signal": {
+        "n": 13378,
+        "median_norm_ratio": 0.8984,
+        "lift_median_vs_all": 0.867,
+        "expansion_rate_pct": 44.24,
+        "hit_rate_vs_priced_premium_pct": 39.63,
+        "mean_pnl_units_winsorised": -0.0131
+      }
+    }
+  },
+  "4H": {
+    "thr_wf_q75": 1.5276,
+    "edl_k2": {
+      "all": {
+        "n": 3984,
+        "median_norm_ratio": 1.1093,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 59.39,
+        "hit_rate_vs_priced_premium_pct": 45.86,
+        "mean_pnl_units_winsorised": 0.0999
+      },
+      "signal_p>=0.5": {
+        "n": 585,
+        "median_norm_ratio": 1.6502,
+        "lift_median_vs_all": 1.488,
+        "expansion_rate_pct": 89.06,
+        "hit_rate_vs_priced_premium_pct": 77.44,
+        "mean_pnl_units_winsorised": 0.6373
+      },
+      "top_decile_score": {
+        "n": 399,
+        "median_norm_ratio": 1.72,
+        "lift_median_vs_all": 1.55,
+        "expansion_rate_pct": 91.98,
+        "hit_rate_vs_priced_premium_pct": 80.45,
+        "mean_pnl_units_winsorised": 0.7119
+      },
+      "non_signal": {
+        "n": 3399,
+        "median_norm_ratio": 1.0499,
+        "lift_median_vs_all": 0.946,
+        "expansion_rate_pct": 54.28,
+        "hit_rate_vs_priced_premium_pct": 40.42,
+        "mean_pnl_units_winsorised": 0.0074
+      }
+    },
+    "rf": {
+      "all": {
+        "n": 3984,
+        "median_norm_ratio": 1.1093,
+        "lift_median_vs_all": 1.0,
+        "expansion_rate_pct": 59.39,
+        "hit_rate_vs_priced_premium_pct": 45.86,
+        "mean_pnl_units_winsorised": 0.0999
+      },
+      "signal_p>=0.5": {
+        "n": 516,
+        "median_norm_ratio": 1.605,
+        "lift_median_vs_all": 1.447,
+        "expansion_rate_pct": 90.89,
+        "hit_rate_vs_priced_premium_pct": 77.91,
+        "mean_pnl_units_winsorised": 0.6496
+      },
+      "top_decile_score": {
+        "n": 399,
+        "median_norm_ratio": 1.642,
+        "lift_median_vs_all": 1.48,
+        "expansion_rate_pct": 91.73,
+        "hit_rate_vs_priced_premium_pct": 80.45,
+        "mean_pnl_units_winsorised": 0.682
+      },
+      "non_signal": {
+        "n": 3468,
+        "median_norm_ratio": 1.0539,
+        "lift_median_vs_all": 0.95,
+        "expansion_rate_pct": 54.7,
+        "hit_rate_vs_priced_premium_pct": 41.09,
+        "mean_pnl_units_winsorised": 0.0181
+      }
+    }
+  }
+}
