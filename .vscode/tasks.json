@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TrustLedger: Start all services (API + MT5 Bridge + Frontend)",
+      "type": "shell",
+      "command": "touch /tmp/.trustledger-editor-open; systemctl --user start trustledger-idle-watcher.service >/dev/null 2>&1; systemctl --user start trustledger-frontend.service trustledger-api.service trustledger-bridge.service >/dev/null 2>&1; echo \"[tasks] editor marker touched, watcher ensured, services requested\"",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "runOn": "folderOpen"
+      },
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "close": false,
+        "echo": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "TrustLedger: Status",
+      "type": "shell",
+      "command": "bash \"${workspaceFolder}/trustledger_repo_skeleton/trustledger/scripts/status.sh\"; echo \"--- systemd ---\"; systemctl --user is-active trustledger-bridge.service trustledger-api.service trustledger-frontend.service; echo \"--- health ---\"; curl -s http://localhost:8001/health; echo; curl -s http://localhost:8000/health",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

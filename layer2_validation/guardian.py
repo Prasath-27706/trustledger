@@ -39,9 +39,15 @@ class MetaCognitiveGuardian:
     Meta-Cognitive Invalidation Guardian: Evaluates system self-awareness vector M_t
     to prevent trade dispatch under corrupted feed data, calibration drift, or regime panic.
     """
-    def __init__(self, min_composite_score: float = 0.65, max_conformal_radius: float = 0.02) -> None:
+    def __init__(
+        self,
+        min_composite_score: float = 0.65,
+        max_conformal_radius: float = 0.02,
+        max_epistemic_uncertainty: float = 0.50
+    ) -> None:
         self.min_composite_score = min_composite_score
         self.max_conformal_radius = max_conformal_radius  # Maximum allowable risk interval radius
+        self.max_epistemic_uncertainty = max_epistemic_uncertainty
 
     def evaluate_feed_sanity(self, feed: MarketFeedHealth) -> float:
         """Computes feed sanity score S_feed in [0.0, 1.0]."""
@@ -86,7 +92,8 @@ class MetaCognitiveGuardian:
         regime: Regime,
         regime_entropy: float = 0.2,
         brier_score: Optional[float] = None,
-        epistemic_uncertainty: float = 0.0
+        epistemic_uncertainty: float = 0.0,
+        vol_expansion_detected: Optional[bool] = None
     ) -> GuardianDecision:
         s_feed = self.evaluate_feed_sanity(feed_health)
         s_drift = self.evaluate_calibration_drift(conformal_radius, brier_score)
@@ -107,7 +114,8 @@ class MetaCognitiveGuardian:
             "epistemic_uncertainty_u": epistemic_uncertainty,
             "vector_hull_distance": math.sqrt(dist_sq),
             "m_t": m_t,
-            "conformal_radius": conformal_radius
+            "conformal_radius": conformal_radius,
+            "vol_expansion_detected": vol_expansion_detected
         }
 
         # Hard Invalidation Rules
@@ -116,6 +124,12 @@ class MetaCognitiveGuardian:
 
         if conformal_radius > self.max_conformal_radius:
             return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="CONFORMAL_RADIUS_EXCEEDED", metrics=metrics)
+
+        if epistemic_uncertainty > self.max_epistemic_uncertainty:
+            return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="HIGH_EPISTEMIC_UNCERTAINTY", metrics=metrics)
+
+        if vol_expansion_detected is False:
+            return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="LOW_VOLATILITY_EXPANSION", metrics=metrics)
 
         if m_t < self.min_composite_score:
             return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="META_COGNITIVE_SCORE_TOO_LOW", metrics=metrics)

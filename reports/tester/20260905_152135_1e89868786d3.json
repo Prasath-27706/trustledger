@@ -1,0 +1,52 @@
+{
+  "id": "20260905_152135_1e89868786d3",
+  "timestamp": "2026-09-05 15:21:35",
+  "metadata": {
+    "strategy": "The Gold Reaper MT5 (MQ5)",
+    "strategy_id": "The_Gold_Reaper_MT5",
+    "symbol": "XAUUSD",
+    "timeframe": "1H",
+    "start": "2023-01-01",
+    "end": "2023-03-01",
+    "mode": "pcrc",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.35,
+    "commission": 0.0,
+    "source": "XAUUSD_1h.csv",
+    "bars": 962,
+    "elapsed_seconds": 0.03
+  },
+  "report": {
+    "net_profit": 216.71,
+    "gross_profit": 373.71,
+    "gross_loss": 157.0,
+    "profit_factor": 2.38,
+    "expected_payoff": 11.41,
+    "realized_rr": 0.63,
+    "total_trades": 19,
+    "winning_trades": 15,
+    "losing_trades": 4,
+    "win_rate": 78.95,
+    "loss_rate": 21.05,
+    "max_drawdown": 67.42,
+    "max_drawdown_pct": 0.66,
+    "recovery_factor": 3.21,
+    "sharpe": 4.71,
+    "sortino": 4.59,
+    "calmar": 3.21,
+    "pbo": 0.294,
+    "toxic_fakeouts_suppressed": 6,
+    "commission_saved": 21.0,
+    "avg_win": 24.91,
+    "avg_loss": 39.25,
+    "avg_trade": 11.41,
+    "max_win_streak": 8,
+    "max_loss_streak": 1
+  },
+  "params": {
+    "InpSpread": 0.35,
+    "spread": 0.35
+  }
+}

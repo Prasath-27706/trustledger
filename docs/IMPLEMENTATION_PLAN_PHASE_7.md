@@ -1,81 +1,97 @@
-# Phase 7: Trading Engine & Broker Integration — Implementation Plan
+# Implementation Plan — Phase 7: Trading Engine & Broker Integration
 
-## Goal
-Provide a full order lifecycle management system with broker-agnostic adapter architecture, pre-trade risk checks, position tracking, and multi-pane chart association.
+This plan defines the frontend Trading Engine, Broker Integration, and multi-pane chart rendering for the trading terminal.
 
-## Architecture
+---
+
+## 1. Subsystem Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    TradingEngine                        │
-│  ┌─────────────────┐  ┌──────────────────┐             │
-│  │  OrderManager   │  │ PositionManager  │             │
-│  │  ─ submitOrder  │  │  ─ openFromOrder │             │
-│  │  ─ closePosition│  │  ─ close         │             │
-│  │  ─ cancelOrder  │  │  ─ updatePrices  │             │
-│  └────────┬────────┘  └────────┬─────────┘             │
-│           │                    │                        │
-│  ┌────────▼────────────────────▼─────────┐              │
-│  │           RiskManager                 │              │
-│  │  ─ maxPositionSize / maxLeverage      │              │
-│  │  ─ maxDailyLoss / maxDrawdown         │              │
-│  │  ─ checkOrder() → approved | rejected │              │
-│  └────────────────┬──────────────────────┘              │
-└───────────────────┼─────────────────────────────────────┘
-                    │
-┌───────────────────▼─────────────────────────────────────┐
-│                    BrokerEngine                         │
-│  ┌──────────────┐  ┌──────────┐  ┌──────────────────┐  │
-│  │SimulationBrok.│  │MT5Broker │  │  OANDABroker     │  │
-│  │(always avail) │  │(REST bdg)│  │  (v20 API)       │  │
-│  └──────────────┘  └──────────┘  └──────────────────┘  │
-│  ─ connect() / disconnect() / submitOrder()             │
-│  ─ closePosition() / getAccountInfo() / getPositions()  │
-└─────────────────────────────────────────────────────────┘
-                    │
-┌───────────────────▼─────────────────────────────────────┐
-│                 PaneChartManager                        │
-│  ─ Map paneId → OrderFlowChart instance                 │
-│  ─ createChart() / destroyChart() / resizeAll()         │
-│  ─ updateSymbol() / updateTimeframe()                   │
-└─────────────────────────────────────────────────────────┘
++---------------------------------------------------------------+
+|                       TradingEngine                            |
+|  (Order lifecycle state machine, position tracking, risk)     |
++---------------------------------------------------------------+
+         |                      |                      |
+         v                      v                      v
++------------------+  +------------------+  +---------------------+
+|  OrderManager    |  |  PositionManager |  |  RiskManager        |
+|  (Submit, cancel,|  |  (Track open     |  |  (Pre-trade checks, |
+|   amend orders)  |  |   positions, P&L)|  |   max drawdown,     |
+|                  |  |                  |  |   position limits)  |
++------------------+  +------------------+  +---------------------+
+         |
+         v
++---------------------------------------------------------------+
+|                       BrokerEngine                             |
+|  (Unified broker interface: Simulation, MT5, OANDA, TwelveData)|
++---------------------------------------------------------------+
+         |
+         v
++---------------------------------------------------------------+
+|                   API Layer (Existing FastAPI backend)         |
+|  /api/v1/order, /api/v1/close, /api/v1/broker/connect, /ws/* |
++---------------------------------------------------------------+
 ```
 
-## Data Flow
+---
 
-1. User clicks BUY/SELL → `submitQuickOrder()` in `app.js`
-2. Routes through `TradingEngine.submitOrder()` → `OrderManager.submitOrder()`
-3. Pre-trade `RiskManager.checkOrder()` validates: position size, open count, daily loss, drawdown, leverage
-4. If approved → `BrokerEngine.submitOrder()` → adapter-specific implementation
-5. On fill → `PositionManager.openFromOrder()` creates tracked position
-6. `PaneChartManager.createChart()` associates an OrderFlowChart with each workspace pane
+## 2. Core Components
 
-## Files Created
+### TradingEngine (JS)
+Central coordinator managing order lifecycle. Event-driven state machine:
 
-| File | Lines | Purpose |
-|------|-------|---------|
-| `frontend/broker_engine.js` | 366 | BrokerEngine + 3 adapters |
-| `frontend/trading_engine.js` | 431 | TradingEngine + Order/Position/Risk managers |
-| `frontend/pane_chart_manager.js` | 114 | Multi-pane chart mapping |
+```
+Order States: PENDING → SUBMITTED → FILLED | REJECTED | CANCELLED
+                                                  ↓
+                                            PARTIAL_FILL
+```
 
-## Files Modified
+### OrderManager
+- `submitOrder(symbol, side, volume, sl, tp)` → sends to backend
+- `cancelOrder(orderId)` → cancels pending
+- `closePosition(ticket)` → closes via backend
+- Tracks all orders with unique client-generated IDs
 
-| File | Changes |
-|------|---------|
-| `frontend/app.js` | Phase 7 init wiring, `updateAccountFromBroker()`, `updatePositionsTable()`, `quickClosePosition()`, `submitQuickOrder()` routing, `selectBrokerCard` dual-path |
-| `frontend/index.html` | Added 3 script refs for Phase 7 JS files |
+### PositionManager
+- Tracks open positions (ticket, symbol, side, volume, entry price, floating P&L)
+- Updates on WebSocket tick stream
+- Emits events on position changes
 
-## Test Coverage (43 tests)
+### RiskManager
+- Pre-trade checks: max position size, max drawdown, daily loss limits
+- Post-trade monitoring
 
-| Test Class | Tests | Coverage |
-|------------|-------|----------|
-| TestOrderLifecycle | 8 | Order creation, state transitions, serialization, engine submission |
-| TestPositionManagement | 5 | Position creation, price updates, close, multi-position |
-| TestRiskManager | 6 | Volume, position count, daily loss, leverage, equity tracking |
-| TestBrokerSimulation | 7 | Connect, submit, close, account info, price updates, disconnect |
-| TestTradingEngine | 6 | Full buy/sell flow, close, price update, multi-order, summary structure |
-| TestRiskIntegration | 3 | Oversized rejection, normal approval, max positions block |
-| TestOrderManager | 3 | Tracking, open orders, events |
-| TestTickPriceUpdate | 5 | Buy/sell P&L, multi-tick accumulation, bid/ask mid |
+### BrokerEngine
+- Unified interface: `connect()`, `disconnect()`, `isConnected()`, `submitOrder()`, `closePosition()`, `getAccountInfo()`
+- Concrete adapters: SimulationBroker, MT5Broker, OANDABroker, TwelveDataBroker
+- Routes to FastAPI backend endpoints
 
-Total: **43 tests, all passing** (part of 173-test suite).
+---
+
+## 3. Multi-Pane Chart Rendering
+
+Each workspace pane gets its own OrderFlowChart instance:
+- `PaneChartManager` maps pane IDs → OrderFlowChart instances
+- Initializes chart on pane canvas when pane becomes active
+- Destroys chart when pane is removed
+- Shares data across panes via market data cache
+
+---
+
+## 4. UI Integration
+
+- Order ticket form submits through TradingEngine → BrokerEngine → API
+- Positions table subscribes to PositionManager events
+- Account summary updates from BrokerEngine polling
+- Quick trade buttons (BUY/SELL) on chart area
+
+---
+
+## 5. Implementation Order
+
+1. `trading_engine.js` — TradingEngine, OrderManager, PositionManager, RiskManager
+2. `broker_engine.js` — BrokerEngine + broker adapters (Simulation, MT5, OANDA)
+3. `pane_chart_manager.js` — Multi-pane chart rendering
+4. Update `app.js` — Wire trading + broker into init
+5. Update `index.html` — Add order form scripts
+6. `tests/test_trading_engine.py` — 25+ automated tests

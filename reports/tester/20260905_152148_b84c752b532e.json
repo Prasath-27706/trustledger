@@ -1,0 +1,52 @@
+{
+  "id": "20260905_152148_b84c752b532e",
+  "timestamp": "2026-09-05 15:21:48",
+  "metadata": {
+    "strategy": "The Gold Reaper MT5 (MQ5)",
+    "strategy_id": "The_Gold_Reaper_MT5",
+    "symbol": "EURUSD",
+    "timeframe": "1H",
+    "start": "2023-01-01",
+    "end": "2023-04-01",
+    "mode": "pcrc",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.35,
+    "commission": 0.0,
+    "source": "data_store:EURUSD/1H",
+    "bars": 1853,
+    "elapsed_seconds": 0.04
+  },
+  "report": {
+    "net_profit": 0.0,
+    "gross_profit": 0.0,
+    "gross_loss": 0.0,
+    "profit_factor": 0.0,
+    "expected_payoff": 0.0,
+    "realized_rr": 0.0,
+    "total_trades": 0,
+    "winning_trades": 0,
+    "losing_trades": 0,
+    "win_rate": 0.0,
+    "loss_rate": 0.0,
+    "max_drawdown": 0.0,
+    "max_drawdown_pct": 0.0,
+    "recovery_factor": 0.0,
+    "sharpe": 0.0,
+    "sortino": 0.0,
+    "calmar": 0.0,
+    "pbo": 0.0,
+    "toxic_fakeouts_suppressed": 0,
+    "commission_saved": 0.0,
+    "avg_win": 0.0,
+    "avg_loss": 0.0,
+    "avg_trade": 0.0,
+    "max_win_streak": 0,
+    "max_loss_streak": 0
+  },
+  "params": {
+    "InpSpread": 0.35,
+    "spread": 0.35
+  }
+}

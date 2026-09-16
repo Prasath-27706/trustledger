@@ -122,7 +122,14 @@ def _parse_ts(s: str) -> datetime:
 
 
 def _parquet_path(symbol: str) -> Path:
-    return _STORE_DIR / f"{symbol.upper()}.parquet"
+    clean = symbol.upper()
+    p = _STORE_DIR / f"{clean}.parquet"
+    if not p.exists():
+        alt = clean.replace("_", "").replace("-", "").replace("/", "")
+        p_alt = _STORE_DIR / f"{alt}.parquet"
+        if p_alt.exists():
+            return p_alt
+    return p
 
 
 # ── CSV → Parquet loader ────────────────────────────────────────────────────

@@ -1,0 +1,53 @@
+{
+  "id": "20260905_203352_c8594c5164f3",
+  "timestamp": "2026-09-05 20:33:52",
+  "metadata": {
+    "strategy": "buy sell stop v4 (EX5)",
+    "strategy_id": "buy_sell_stop_v4",
+    "symbol": "XAUUSD",
+    "timeframe": "1H",
+    "start": "2019-01-01",
+    "end": "2019-12-31",
+    "mode": "baseline",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.35,
+    "commission": 0.0,
+    "source": "XAUUSD_1h.csv",
+    "bars": 3273,
+    "elapsed_seconds": 1.27
+  },
+  "report": {
+    "net_profit": -7.1,
+    "gross_profit": 42.3,
+    "gross_loss": 49.4,
+    "profit_factor": 0.86,
+    "expected_payoff": -1.01,
+    "realized_rr": 1.14,
+    "total_trades": 7,
+    "winning_trades": 3,
+    "losing_trades": 4,
+    "win_rate": 42.86,
+    "loss_rate": 57.14,
+    "max_drawdown": 40.0,
+    "max_drawdown_pct": 0.4,
+    "recovery_factor": -0.18,
+    "sharpe": -1.07,
+    "sortino": -1.09,
+    "calmar": -0.18,
+    "pbo": 0.522,
+    "toxic_fakeouts_suppressed": 0,
+    "commission_saved": 0.0,
+    "avg_win": 14.1,
+    "avg_loss": 12.35,
+    "avg_trade": -1.01,
+    "max_win_streak": 2,
+    "max_loss_streak": 2
+  },
+  "params": {
+    "EventFilter": 1,
+    "InpSpread": 0.35,
+    "spread": 0.35
+  }
+}

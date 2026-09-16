@@ -1,0 +1,52 @@
+{
+  "id": "20260904_125119_6de4be2ea5bc",
+  "timestamp": "2026-09-04 12:51:19",
+  "metadata": {
+    "strategy": "TopBottomEA",
+    "strategy_id": "TopBottomEA",
+    "symbol": "EURUSD",
+    "timeframe": "1H",
+    "start": "2024-01-01",
+    "end": "2026-09-03",
+    "mode": "baseline",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.5,
+    "commission": 0.0,
+    "source": "data_store:EURUSD/1H",
+    "bars": 14621,
+    "elapsed_seconds": 0.75
+  },
+  "report": {
+    "net_profit": -68.5,
+    "gross_profit": 898.4,
+    "gross_loss": 966.9,
+    "profit_factor": 0.93,
+    "expected_payoff": -13.7,
+    "realized_rr": 0.0,
+    "total_trades": 5,
+    "winning_trades": 3,
+    "losing_trades": 2,
+    "win_rate": 60.0,
+    "loss_rate": 40.0,
+    "max_drawdown": 800.1,
+    "max_drawdown_pct": 7.55,
+    "recovery_factor": -0.09,
+    "sharpe": -0.5,
+    "sortino": -0.37,
+    "calmar": -0.09,
+    "pbo": 0.526,
+    "toxic_fakeouts_suppressed": 0,
+    "commission_saved": 0.0,
+    "avg_win": 0.0,
+    "avg_loss": 0.0,
+    "avg_trade": -13.7,
+    "max_win_streak": 0,
+    "max_loss_streak": 0
+  },
+  "params": {
+    "InpSpread": 0.5,
+    "spread": 0.5
+  }
+}

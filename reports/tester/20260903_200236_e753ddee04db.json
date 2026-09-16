@@ -1,0 +1,52 @@
+{
+  "id": "20260903_200236_e753ddee04db",
+  "timestamp": "2026-09-03 20:02:36",
+  "metadata": {
+    "strategy": "Gold Snap Clean Room v1.0",
+    "strategy_id": "GoldSnap",
+    "symbol": "XAUUSD",
+    "timeframe": "1H",
+    "start": "2023-01-01",
+    "end": "2026-09-03",
+    "mode": "binary",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.35,
+    "commission": 0.0,
+    "source": "XAUUSD_1h.csv",
+    "bars": 21716,
+    "elapsed_seconds": 0.48
+  },
+  "report": {
+    "net_profit": 15648.94,
+    "gross_profit": 47976.7,
+    "gross_loss": 32327.76,
+    "profit_factor": 1.48,
+    "expected_payoff": 17.97,
+    "realized_rr": 1.08,
+    "total_trades": 871,
+    "winning_trades": 504,
+    "losing_trades": 367,
+    "win_rate": 57.86,
+    "loss_rate": 42.14,
+    "max_drawdown": 1658.09,
+    "max_drawdown_pct": 7.05,
+    "recovery_factor": 9.44,
+    "sharpe": 2.84,
+    "sortino": 3.21,
+    "calmar": 9.44,
+    "pbo": 0.441,
+    "toxic_fakeouts_suppressed": 378,
+    "commission_saved": 1323.0,
+    "avg_win": 95.19,
+    "avg_loss": 88.09,
+    "avg_trade": 17.97,
+    "max_win_streak": 23,
+    "max_loss_streak": 10
+  },
+  "params": {
+    "InpSpread": 0.35,
+    "spread": 0.35
+  }
+}

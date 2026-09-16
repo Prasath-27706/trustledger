@@ -294,6 +294,7 @@
             if (strip) strip.style.display = 'flex';
             const dock = $el('replay-pipeline-dock');
             if (dock && dock.getAttribute('data-open') === 'true') dock.style.display = 'flex';
+            this._updateAnchorBtn();
         },
 
         _hideControlBar() {
@@ -305,6 +306,39 @@
             if (dock) dock.style.display = 'none';
         },
 
+        toggleAnchor() {
+            const chart = this.getChart();
+            if (!chart) return;
+            chart.autoAnchorPrice = !chart.autoAnchorPrice;
+            if (chart.autoAnchorPrice) {
+                if (typeof chart.anchorToCurrentPrice === 'function') {
+                    chart.anchorToCurrentPrice(true);
+                }
+                chart.draw();
+            }
+            this._updateAnchorBtn();
+        },
+
+        _updateAnchorBtn() {
+            const chart = this.getChart();
+            const btn = $el('replay-anchor-btn');
+            if (!btn) return;
+            const isAnchored = chart ? !!chart.autoAnchorPrice : true;
+            if (isAnchored) {
+                btn.classList.add('rc-active');
+                btn.style.background = 'rgba(37, 99, 235, 0.4)';
+                btn.style.borderColor = '#3b82f6';
+                btn.style.color = '#93c5fd';
+                btn.title = 'Anchor Price (Active: auto-tracking candle & price)';
+            } else {
+                btn.classList.remove('rc-active');
+                btn.style.background = 'rgba(255, 255, 255, 0.06)';
+                btn.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+                btn.style.color = '#94a3b8';
+                btn.title = 'Anchor Price (Free-scroll mode: click to re-anchor)';
+            }
+        },
+
         _clearTimer() {
             if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = null; }
             if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null; }
@@ -312,6 +346,20 @@
         },
 
         stopReplay() {
+            if (this.isTesterVisual) {
+                this.isTesterVisual = false;
+                this._clearTimer();
+                this._hideControlBar();
+                const chart = this.getChart();
+                if (chart) {
+                    chart.clearReplay();
+                    chart.bars = [];
+                    chart.fetchHistoricalData();
+                }
+                this.revealedIndex = -1;
+                this.playing = false;
+                return;
+            }
             this._clearTimer();
             this._exitSelectMode();
             this.sessionId = null;
@@ -326,6 +374,223 @@
             // Restore live WebSocket feed
             if (window.initLiveWebSocket) {
                 setTimeout(() => window.initLiveWebSocket(), 300);
+            }
+        },
+
+        startTesterVisual(result) {
+            if (!result || !result.metadata) return;
+            const meta = result.metadata;
+            const chart = this.getChart();
+            if (!chart) return;
+
+            // Clear any active session
+            this._clearTimer();
+            this.sessionId = null;
+            this.isTesterVisual = true;
+            this.testerResult = result;
+
+            // 1. Synchronize Symbol & Timeframe everywhere
+            const sym = meta.symbol || 'XAUUSD';
+            const tf = meta.timeframe || '1H';
+            this.symbol = sym;
+            this.timeframe = tf;
+            chart.symbol = sym;
+            chart.timeframe = tf;
+
+            const symInput = $el('symbol-input');
+            if (symInput) symInput.value = sym;
+            const symSel = $el('symbol-dropdown');
+            if (symSel) {
+                const opt = Array.from(symSel.options).find(o => o.value === sym || o.value === sym + '.m');
+                if (opt) symSel.value = opt.value;
+            }
+            document.querySelectorAll('.tv-tf-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.textContent.trim().toUpperCase() === tf.toUpperCase());
+            });
+
+            // Update multi-pane headers if present
+            document.querySelectorAll('.pane-symbol-label').forEach(el => {
+                el.textContent = `${sym} · ${tf}`;
+            });
+            document.querySelectorAll('.pane-tf-selector').forEach(sel => {
+                sel.value = tf;
+            });
+
+            // 2. Load exact bars from test
+            if (result.bars && result.bars.length > 0) {
+                chart.bars = this._sanitizeBars(result.bars);
+            }
+            if (!chart.bars || chart.bars.length === 0) {
+                this._setStatus('No bars available for visual tester.', 'error');
+                return;
+            }
+
+            this.totalBars = chart.bars.length;
+
+            // 3. Map trade timestamps to exact bar indices
+            const barTimeMap = new Map();
+            chart.bars.forEach((b, i) => {
+                const s = String(b.timestamp || '');
+                if (!barTimeMap.has(s)) barTimeMap.set(s, i);
+                if (!barTimeMap.has(s.slice(0, 16))) barTimeMap.set(s.slice(0, 16), i);
+                if (!barTimeMap.has(s.slice(0, 10))) barTimeMap.set(s.slice(0, 10), i);
+            });
+
+            const firstBarTime = new Date(String(chart.bars[0].timestamp).replace(' ', 'T')).getTime();
+            const lastBarTime = new Date(String(chart.bars[chart.bars.length - 1].timestamp).replace(' ', 'T')).getTime();
+
+            const findBarIdx = (tsStr) => {
+                if (!tsStr) return null;
+                const s = String(tsStr);
+                if (barTimeMap.has(s)) return barTimeMap.get(s);
+                if (barTimeMap.has(s.slice(0, 16))) return barTimeMap.get(s.slice(0, 16));
+                if (barTimeMap.has(s.slice(0, 10))) return barTimeMap.get(s.slice(0, 10));
+                const targetTime = new Date(s.replace(' ', 'T')).getTime();
+                if (isNaN(targetTime)) return null;
+                // Never clamp future trades that occurred after the loaded bars!
+                if (targetTime > lastBarTime + 86400000 || targetTime < firstBarTime - 86400000) {
+                    return null;
+                }
+                let bestIdx = null, bestDiff = Infinity;
+                for (let i = 0; i < chart.bars.length; i++) {
+                    const bTime = new Date(String(chart.bars[i].timestamp).replace(' ', 'T')).getTime();
+                    if (!isNaN(bTime)) {
+                        const diff = Math.abs(bTime - targetTime);
+                        if (diff < bestDiff) {
+                            bestDiff = diff;
+                            bestIdx = i;
+                        }
+                        if (bTime > targetTime) break;
+                    }
+                }
+                return bestIdx;
+            };
+
+            // 4. Populate replayOrders with mapped bar indices (skip out-of-bounds trades)
+            if (chart.replayOrders) chart.replayOrders.clear();
+            const validTrades = [];
+            (result.trades || []).forEach((t, i) => {
+                const entryBarIdx = findBarIdx(t.open_time);
+                if (entryBarIdx === null || entryBarIdx === undefined) return;
+
+                let exitBarIdx = findBarIdx(t.close_time);
+                if (exitBarIdx === null || exitBarIdx === undefined) {
+                    // Trade exited after the end of this bar slice: leave as open past end
+                    exitBarIdx = 999999999;
+                } else if (exitBarIdx <= entryBarIdx) {
+                    exitBarIdx = Math.min(this.totalBars - 1, entryBarIdx + 1);
+                }
+
+                const ticket = 900000 + i;
+                const order = {
+                    ticket,
+                    side: t.side || 'BUY',
+                    entryPrice: Number(t.entry),
+                    exitPrice: (t.exit !== null && t.exit !== undefined) ? Number(t.exit) : null,
+                    tpPrice: (t.tp !== undefined && t.tp !== null) ? Number(t.tp) : null,
+                    slPrice: (t.sl !== undefined && t.sl !== null) ? Number(t.sl) : null,
+                    volume: Number(t.lots || 0.1),
+                    entryBarIdx,
+                    exitBarIdx,
+                    pnl: Number(t.pnl_dollars !== undefined ? t.pnl_dollars : (t.pnl || 0)),
+                    closed: true
+                };
+                chart.replayOrders.set(ticket, order);
+                validTrades.push(order);
+            });
+            this._testerTrades = validTrades;
+
+            // 5. Initial start position & zoom
+            let startIdx = 0;
+            if (this._testerTrades.length > 0) {
+                startIdx = Math.max(0, this._testerTrades[0].entryBarIdx - 15);
+            }
+            this.revealedIndex = startIdx;
+            chart.replayActive = true;
+            chart.autoAnchorPrice = true;
+            chart.setReplayIndex(startIdx);
+            chart.viewport.barWidth = 9;
+            chart.viewport.barSpacing = 3;
+            if (typeof chart.anchorToCurrentPrice === 'function') {
+                chart.anchorToCurrentPrice(true);
+            } else {
+                chart.setCenterBar(startIdx);
+                if (chart.runAutoScale) chart.runAutoScale();
+            }
+            chart.draw();
+
+            // 6. Setup Replay Controls UI
+            this._showControlBar();
+            this._updateAnchorBtn();
+            const pBtn = $el('replay-play-btn');
+            if (pBtn) pBtn.textContent = '▶';
+            this.playing = false;
+            this.barsPerSecond = 5.0; // default visual speed
+            const spdInput = $el('replay-speed-input');
+            if (spdInput) spdInput.value = '5';
+
+            this._updateTesterUI(startIdx);
+
+            // 7. Auto-collapse strategy tester drawer so user sees chart
+            if (window.StrategyTester && window.StrategyTester.open) {
+                window.StrategyTester.toggle();
+            }
+
+            // 8. Auto-start playback
+            setTimeout(() => {
+                this.play();
+            }, 300);
+        },
+
+        _updateTesterUI(idx) {
+            const chart = this.getChart();
+            if (!chart || !chart.bars) return;
+            const total = this.totalBars;
+            idx = Math.max(0, Math.min(total - 1, idx));
+            this.revealedIndex = idx;
+
+            // Bar Counter
+            const counter = $el('replay-bar-counter');
+            if (counter) counter.textContent = `Bar ${idx + 1} / ${total}`;
+
+            // Date
+            const dtInput = $el('replay-date-input');
+            if (dtInput && chart.bars[idx]) {
+                dtInput.value = String(chart.bars[idx].timestamp || '').slice(0, 16);
+            }
+
+            // Progress fill
+            const fill = $el('replay-progress-fill');
+            if (fill) {
+                const pct = total > 1 ? (idx / (total - 1)) * 100 : 0;
+                fill.style.width = `${pct.toFixed(1)}%`;
+            }
+
+            // Equity calculation
+            let initBal = 10000;
+            if (this.testerResult && this.testerResult.metadata && this.testerResult.metadata.initial_balance) {
+                initBal = Number(this.testerResult.metadata.initial_balance);
+            }
+            let currentEq = initBal;
+            if (this._testerTrades) {
+                for (const tr of this._testerTrades) {
+                    if (idx >= tr.exitBarIdx) {
+                        currentEq += tr.pnl;
+                    } else if (idx >= tr.entryBarIdx && idx < tr.exitBarIdx) {
+                        const curBar = chart.bars[idx];
+                        if (curBar) {
+                            const isBuy = tr.side === 'BUY';
+                            const diff = isBuy ? (curBar.close - tr.entryPrice) : (tr.entryPrice - curBar.close);
+                            const mult = (this.symbol && this.symbol.includes('XAU')) ? 100.0 : 100000.0;
+                            currentEq += (diff * tr.volume * mult);
+                        }
+                    }
+                }
+            }
+            const eqEl = $el('replay-equity');
+            if (eqEl) {
+                eqEl.textContent = '$' + currentEq.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                eqEl.style.color = currentEq >= initBal ? '#10b981' : '#f43f5e';
             }
         },
 
@@ -545,6 +810,26 @@
         },
 
         play() {
+            const chart = this.getChart();
+            if (chart) {
+                chart.autoAnchorPrice = true;
+                if (typeof chart.anchorToCurrentPrice === 'function') {
+                    chart.anchorToCurrentPrice(true);
+                }
+            }
+            this._updateAnchorBtn();
+
+            if (this.isTesterVisual) {
+                if (this.revealedIndex >= this.totalBars - 1) {
+                    this.revealedIndex = 0;
+                }
+                this.playing = true;
+                const btn = $el('replay-play-btn');
+                if (btn) btn.textContent = '⏸';
+                this._lastTickTime = performance.now();
+                this._rafTick();
+                return;
+            }
             if (!this.sessionId) return;
             if (this.revealedIndex >= this.totalBars - 1) {
                 this._setStatus('Replay complete.', 'info');
@@ -582,6 +867,26 @@
 
         stepForward(n) {
             n = Math.max(1, n || 1);
+            if (this.isTesterVisual) {
+                const prev = this.revealedIndex;
+                const next = Math.min(this.totalBars - 1, this.revealedIndex + n);
+                this.revealedIndex = next;
+                const chart = this.getChart();
+                if (chart) {
+                    chart.setReplayIndex(next, prev);
+                    if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                        chart.anchorToCurrentPrice();
+                    } else {
+                        chart.setCenterBar(next);
+                    }
+                }
+                this._updateTesterUI(next);
+                if (next >= this.totalBars - 1) {
+                    this.pause();
+                    this._setStatus('✓ Visual Backtest Complete.', 'info');
+                }
+                return;
+            }
             if (!this.sessionId) return;
             fetch(`${API}/replay/step?session_id=${this.sessionId}&n=${n}`, { method: 'POST' })
                 .then(r => r.json())
@@ -607,7 +912,11 @@
                             const chart = this.getChart();
                             if (chart) {
                                 chart.setReplayIndex(this.revealedIndex, prev);
-                                chart.setCenterBar(this.revealedIndex);
+                                if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                                    chart.anchorToCurrentPrice();
+                                } else {
+                                    chart.setCenterBar(this.revealedIndex);
+                                }
                             }
                             if (d.state) {
                                 this._updateState(d.state, d.snapshot);
@@ -632,7 +941,11 @@
                                     const chart = this.getChart();
                                     if (chart) {
                                         chart.setReplayIndex(this.revealedIndex, -1);
-                                        chart.setCenterBar(this.revealedIndex);
+                                        if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                                            chart.anchorToCurrentPrice();
+                                        } else {
+                                            chart.setCenterBar(this.revealedIndex);
+                                        }
                                     }
                                     if (d.state) this._updateState(d.state, d.snapshot);
                                     this._persistReplay();
@@ -647,6 +960,22 @@
         },
 
         stepBackward() {
+            if (this.isTesterVisual) {
+                const prev = this.revealedIndex;
+                const next = Math.max(0, this.revealedIndex - 1);
+                this.revealedIndex = next;
+                const chart = this.getChart();
+                if (chart) {
+                    chart.setReplayIndex(next, prev);
+                    if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                        chart.anchorToCurrentPrice();
+                    } else {
+                        chart.setCenterBar(next);
+                    }
+                }
+                this._updateTesterUI(next);
+                return;
+            }
             if (!this.sessionId) return;
             fetch(`${API}/replay/rewind?session_id=${this.sessionId}&n=1`, { method: 'POST' })
                 .then(r => r.json())
@@ -661,7 +990,11 @@
                                     const chart = this.getChart();
                                     if (chart) {
                                         chart.setReplayIndex(this.revealedIndex);
-                                        chart.setCenterBar(this.revealedIndex);
+                                        if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                                            chart.anchorToCurrentPrice();
+                                        } else {
+                                            chart.setCenterBar(this.revealedIndex);
+                                        }
                                     }
                                     this._updateState(d.state, null);
                                     this._persistReplay();
@@ -672,7 +1005,11 @@
                             const chart = this.getChart();
                             if (chart) {
                                 chart.setReplayIndex(this.revealedIndex);
-                                chart.setCenterBar(this.revealedIndex);
+                                if (chart.autoAnchorPrice && typeof chart.anchorToCurrentPrice === 'function') {
+                                    chart.anchorToCurrentPrice();
+                                } else {
+                                    chart.setCenterBar(this.revealedIndex);
+                                }
                             }
                             this._updateState(d.state, null);
                             this._persistReplay();
@@ -764,6 +1101,19 @@
 
         // Click on the progress timeline to jump straight to that position.
         seekToProgress(ev) {
+            if (this.isTesterVisual && this.totalBars > 0) {
+                const wrap = ev.currentTarget;
+                const rect = wrap.getBoundingClientRect();
+                const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / (rect.width || 1)));
+                const absIdx = Math.round(frac * (this.totalBars - 1));
+                const chart = this.getChart();
+                if (chart) {
+                    chart.setReplayIndex(absIdx);
+                    chart.setCenterBar(absIdx);
+                }
+                this._updateTesterUI(absIdx);
+                return;
+            }
             if (!this.sessionId || this.totalBars <= 0) return;
             const wrap = ev.currentTarget;
             const rect = wrap.getBoundingClientRect();
@@ -1431,9 +1781,9 @@
 
             // Three live axes: epistemic uncertainty (1-u), M_t, gate
             const axes = [
-                { label: 'M_t', value: m, color: '#4ecdc4' },
-                { label: '1−u', value: 1 - u, color: '#2962ff' },
-                { label: 'GATE', value: gate, color: gate ? '#4ecdc4' : '#f23645' },
+                { label: 'M_t', value: m, color: '#3b82f6' },
+                { label: '1−u', value: 1 - u, color: '#10b981' },
+                { label: 'GATE', value: gate, color: gate ? '#10b981' : '#f43f5e' },
             ];
             const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
             const n = axes.length;
@@ -1539,7 +1889,7 @@
                 const y = pad + (1 - (data[i] - min) / range) * (h - 2 * pad);
                 if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
             }
-            ctx.strokeStyle = data[data.length - 1] >= initialBalance ? '#4ecdc4' : '#f23645';
+            ctx.strokeStyle = data[data.length - 1] >= initialBalance ? '#10b981' : '#f43f5e';
             ctx.lineWidth = 1.5;
             ctx.stroke();
         },
@@ -1962,6 +2312,7 @@
         // EXIT / JUMP TO LIVE
         // ==================================================================
         jumpToLive() {
+            this.isTesterVisual = false;
             const chart = this.getChart();
             if (chart) {
                 chart.clearReplay();
@@ -1980,6 +2331,7 @@
         },
 
         exitReplay() {
+            this.isTesterVisual = false;
             const chart = this.getChart();
             if (chart) {
                 chart.clearReplay();

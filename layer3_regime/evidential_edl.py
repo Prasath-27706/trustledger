@@ -14,6 +14,7 @@ import numpy as np
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 from layer3_regime.classifier import Regime, RegimeFeatures
+from layer3_regime.bayesian_streaming import DirichletBayesianTracker
 
 # Default weights path (relative to project root)
 _DEFAULT_WEIGHTS = os.path.join(
@@ -33,6 +34,8 @@ class EvidentialDLOutcome:
     evidence_alphas: Dict[Regime, float]
     total_evidence_S: float
     epistemic_uncertainty_u: float
+    bayesian_drift: float = 0.0
+    streaming_active: bool = False
 
 
 class DirichletEvidentialNN:
@@ -41,6 +44,7 @@ class DirichletEvidentialNN:
 
     Architecture: 5 -> 16 (ReLU) -> 16 (ReLU) -> 3 (softplus -> Dirichlet alpha)
     Loads trained weights from models/edl_weights.npz if available.
+    Supports Online Streaming Bayesian Updating via DirichletBayesianTracker.
     """
     _REGIME_ORDER = [Regime.TRENDING, Regime.RANGING, Regime.HIGH_VOLATILITY]
 
@@ -49,9 +53,11 @@ class DirichletEvidentialNN:
         num_classes: int = 3,
         seed: int = 42,
         weights_path: Optional[str] = None,
+        streaming_tracker: Optional[DirichletBayesianTracker] = None,
     ) -> None:
         self.K = num_classes
         self.weights_path = weights_path or _DEFAULT_WEIGHTS
+        self.streaming_tracker = streaming_tracker
 
         np.random.seed(seed)
 
@@ -121,9 +127,11 @@ class DirichletEvidentialNN:
             f.volume_ratio,
         ], dtype=np.float64).reshape(1, -1)
 
-    def predict(self, features: RegimeFeatures) -> EvidentialDLOutcome:
+    def predict(self, features: RegimeFeatures, use_streaming: bool = True) -> EvidentialDLOutcome:
         """
         Forward pass: features -> Dirichlet evidence -> regime + uncertainty.
+        When use_streaming=True and streaming_tracker is configured, performs
+        closed-form Bayesian evidence fusion with the online streaming prior.
         """
         x = self._features_to_vector(features)
 
@@ -140,15 +148,25 @@ class DirichletEvidentialNN:
 
         # Evidence -> Dirichlet
         evidence = _softplus(logits)
-        alphas = evidence + 1.0
-        S = float(np.sum(alphas))
-        u = self.K / S
 
-        beliefs = {r: float(evidence[0, i] / S) for i, r in enumerate(self._REGIME_ORDER)}
-        evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(self._REGIME_ORDER)}
-
-        max_idx = int(np.argmax(alphas))
-        predicted_regime = self._REGIME_ORDER[max_idx]
+        if use_streaming and self.streaming_tracker is not None:
+            alpha_eff, S, u, _ = self.streaming_tracker.fuse(evidence[0])
+            evidence_dict = {r: float(alpha_eff[i]) for i, r in enumerate(self._REGIME_ORDER)}
+            beliefs = {r: float((alpha_eff[i] - 1.0) / S) for i, r in enumerate(self._REGIME_ORDER)}
+            max_idx = int(np.argmax(alpha_eff))
+            predicted_regime = self._REGIME_ORDER[max_idx]
+            drift = self.streaming_tracker.compute_kl_drift()
+            streaming_active = True
+        else:
+            alphas = evidence + 1.0
+            S = float(np.sum(alphas))
+            u = self.K / S
+            beliefs = {r: float(evidence[0, i] / S) for i, r in enumerate(self._REGIME_ORDER)}
+            evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(self._REGIME_ORDER)}
+            max_idx = int(np.argmax(alphas))
+            predicted_regime = self._REGIME_ORDER[max_idx]
+            drift = 0.0
+            streaming_active = False
 
         return EvidentialDLOutcome(
             predicted_regime=predicted_regime,
@@ -156,6 +174,8 @@ class DirichletEvidentialNN:
             evidence_alphas=evidence_dict,
             total_evidence_S=S,
             epistemic_uncertainty_u=u,
+            bayesian_drift=round(drift, 6),
+            streaming_active=streaming_active,
         )
 
     def reload_weights(self) -> bool:

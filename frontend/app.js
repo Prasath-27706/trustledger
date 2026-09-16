@@ -105,17 +105,42 @@ function initApp() {
         }
     }
 
+    // Restore saved indicators and populate TradingView legend
+    try {
+        if (typeof restoreIndicatorsState === 'function') {
+            restoreIndicatorsState();
+        }
+    } catch (e) {
+        console.warn('Failed to restore indicators:', e);
+    }
+
     // Populate initial DOM sample table
     renderDOMTableSample();
 
     // Fetch broker symbols
-    fetchBrokerSymbols();
+    try {
+        if (typeof loadBrokerSymbols === 'function') loadBrokerSymbols();
+    } catch (e) {
+        console.warn('Could not load broker symbols:', e);
+    }
 
     // Initialize WebSocket live stream connection
-    initLiveWebSocket();
+    try {
+        if (typeof window.initLiveWebSocket === 'function') {
+            window.initLiveWebSocket();
+        }
+    } catch (e) {
+        console.warn('WebSocket init error:', e);
+    }
 
     // Start regime polling (5s interval + immediate on timeframe/symbol switch)
-    startRegimePolling();
+    try {
+        if (typeof startRegimePolling === 'function') {
+            startRegimePolling();
+        }
+    } catch (e) {
+        console.warn('Regime polling init error:', e);
+    }
 
     // Initialize Navigation & Modals safely
     try { initTabNavigation(); } catch (e) {}
@@ -137,25 +162,77 @@ function initApp() {
     if (brokerEngineInstance) {
         updateAccountFromBroker();
     }
+
+    // Browser heartbeat for idle watcher — keeps backend alive only while
+    // this localhost:8080 tab is open. Watcher checks /tmp/.trustledger-browser-open mtime.
+    // Stops automatically when tab closes (pings cease → file ages → watcher stops services).
+    try {
+        if (!window._browserPing) {
+            const ping = () => fetch('http://localhost:8000/api/v1/browser_ping', { method: 'POST', keepalive: true }).catch(() => {});
+            ping();
+            window._browserPing = setInterval(ping, 15000);
+            window.addEventListener('beforeunload', () => {
+                try { navigator.sendBeacon('http://localhost:8000/api/v1/browser_ping'); } catch (e) {}
+            });
+        }
+    } catch (e) {}
 }
 
 function updateAccountFromBroker() {
-    if (!brokerEngineInstance) return;
+    // 1. Query central API status which fetches live MT5 account telemetry
+    fetch('http://localhost:8000/api/v1/broker/status')
+        .then(r => r.json())
+        .then(data => {
+            if (data && (data.connected_broker === 'MT5' || data.connected_broker === 'MetaTrader 5' || data.account_id)) {
+                let rawId = (data.account_id || '').replace('MT5 ', '').replace('mt5_', '').trim() || '12345';
+                const accountIdEl = document.getElementById('terminal-account-id');
+                if (accountIdEl) accountIdEl.textContent = `mt5_${rawId}`;
 
+                // Fetch real account balance/equity via backend proxy on port 8000 (No CORS restriction)
+                fetch(`http://localhost:8000/api/v1/broker/account?account_id=${rawId}`)
+                    .then(r => r.json())
+                    .then(acc => {
+                        const equityEl = document.getElementById('terminal-equity');
+                        const eq = (acc && typeof acc.equity === 'number') ? acc.equity : ((data && typeof data.equity === 'number') ? data.equity : 998.16);
+                        if (equityEl && typeof eq === 'number') {
+                            equityEl.textContent = `$${eq.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                        }
+                    })
+                    .catch(() => {
+                        const equityEl = document.getElementById('terminal-equity');
+                        const eq = (data && typeof data.equity === 'number') ? data.equity : 998.16;
+                        if (equityEl) equityEl.textContent = `$${eq.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    });
+            } else {
+                _fallbackAccountInfo();
+            }
+        })
+        .catch(() => {
+            _fallbackAccountInfo();
+        });
+
+    updateBrokerUI();
+}
+
+function _fallbackAccountInfo() {
+    if (!brokerEngineInstance) return;
     Promise.resolve(brokerEngineInstance.getAccountInfo()).then(info => {
         if (info) {
             const equityEl = document.getElementById('terminal-equity');
             if (equityEl) {
-                equityEl.textContent = `$${(info.equity || 10000).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+                equityEl.textContent = `$${(info.equity || 10000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             }
             const accountIdEl = document.getElementById('terminal-account-id');
             if (accountIdEl) {
-                accountIdEl.textContent = info.accountId || 'acc_1';
+                accountIdEl.textContent = info.accountId || 'sim_001';
             }
         }
     });
+}
 
-    updateBrokerUI();
+// Start 5s account sync polling so live MT5 equity/balance updates automatically
+if (!window._accountSyncInterval) {
+    window._accountSyncInterval = setInterval(updateAccountFromBroker, 5000);
 }
 
 window.updateBrokerUI = function() {
@@ -902,7 +979,7 @@ function initPacketGateAnimation() {
         ctx.font = 'bold 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'left';
         ctx.fillStyle = approved ? '#10b981' : '#ef4444';
-        ctx.fillText(approved ? '● TCP PACKETS FLOWING' : '⛔ PACKET INHIBITED', 8, 14);
+        ctx.fillText(approved ? '● TCP PACKETS FLOWING' : '● PACKET INHIBITED', 8, 14);
 
         requestAnimationFrame(animate);
     };
@@ -1079,8 +1156,10 @@ function getChartInstance() {
         }
         const all = window.paneChartManagerInstance.getAllCharts();
         const keys = Object.keys(all);
-        if (keys.length > 0 && all[keys[0]].chart) {
-            return all[keys[0]].chart;
+        if (keys.length > 0) {
+            const entry = all[keys[0]];
+            const firstChart = (entry && entry.chart) ? entry.chart : entry;
+            if (firstChart) return firstChart;
         }
     }
     return window.orderFlowChartInstance || orderFlowChartInstance;
@@ -1126,44 +1205,185 @@ function onSymbolSelectChange() {
     const chart = getChartInstance();
     if (chart) chart.setInstrument(symbol);
 
+    if (window.workspaceManagerInstance && typeof window.workspaceManagerInstance.updateActiveWorkspaceSymbol === 'function') {
+        window.workspaceManagerInstance.updateActiveWorkspaceSymbol(symbol);
+    }
+    if (window.workspaceUIBridgeInstance && typeof window.workspaceUIBridgeInstance.renderTabs === 'function') {
+        window.workspaceUIBridgeInstance.renderTabs();
+    }
+
     const title = document.getElementById('chart-title-asset');
     if (title) title.textContent = symbol;
     console.log(`Instrument switched to: ${symbol}`);
 }
 
-window.switchChartType = function(type) {
-    const chart = getChartInstance();
-    if (chart) chart.setChartType(type);
+window.toggleChartTypePanel = function(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const panel = document.getElementById('charttype-panel');
+    if (!panel) return;
+    // Hide indicator panel if open
+    const indPanel = document.getElementById('ind-panel');
+    if (indPanel) indPanel.style.display = 'none';
+    const isHidden = panel.style.display === 'none';
+    panel.style.display = isHidden ? 'block' : 'none';
+};
 
-    document.querySelectorAll('.tv-type-btn').forEach(btn => btn.classList.remove('active'));
-    const target = document.getElementById(`btn-type-${type}`);
-    if (target) target.classList.add('active');
+window.selectChartType = function(type) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setChartType === 'function') {
+        chart.setChartType(type);
+    }
+
+    const typeSvgIcons = {
+        'candles': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="4" y="6" width="4" height="9" rx="0.5" fill="currentColor" stroke="none"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="14" y="8" width="4" height="9" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+        'bars': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="8" x2="7" y2="8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="15" x2="11" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="12" x2="16" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="16" x2="20" y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+        'hollow': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="21" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><rect x="4" y="7" width="4" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><rect x="14" y="9" width="4" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+        'volume_candles': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="14" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="5" width="4" height="6" rx="0.5" fill="currentColor"/><rect x="4" y="17" width="6" height="5" rx="0.5" fill="currentColor"/><line x1="16" y1="4" x2="16" y2="14" stroke="currentColor" stroke-width="1.4"/><rect x="14" y="7" width="4" height="5" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13" y="15" width="6" height="7" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+        'line': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 17 8 10 13 14 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        'line_markers': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 17 8 10 13 14 21 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="10" r="2" fill="currentColor"/><circle cx="13" cy="14" r="2" fill="currentColor"/><circle cx="21" cy="6" r="2" fill="currentColor"/></svg>',
+        'step_line': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 18 9 18 9 12 15 12 15 6 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        'area': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><path d="M3 18 L3 14 L8 9 L13 13 L21 6 L21 18 Z" fill="currentColor" opacity="0.25"/><polyline points="3 14 8 9 13 13 21 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        'hlc_area': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><path d="M3 18 L7 10 L13 14 L21 6 L21 18 Z" fill="currentColor" opacity="0.15"/><path d="M3 15 L7 8 L13 11 L21 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 19 L7 14 L13 16 L21 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.6"/></svg>',
+        'baseline': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2" opacity="0.5"/><path d="M3 16 L8 12 L13 8 L18 12 L21 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+        'columns': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="11" width="3" height="9" fill="currentColor" rx="0.5"/><rect x="8" y="5" width="3" height="15" fill="currentColor" rx="0.5"/><rect x="13" y="9" width="3" height="11" fill="currentColor" rx="0.5"/><rect x="18" y="3" width="3" height="17" fill="currentColor" rx="0.5"/></svg>',
+        'high_low': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="4" x2="7" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="4" y1="4" x2="10" y2="4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="4" y1="20" x2="10" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="17" y1="7" x2="17" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="17" x2="20" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+        'heikin_ashi': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="4.5" y="6" width="5" height="9" rx="0.5" fill="currentColor"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="13.5" y="8" width="5" height="9" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+        'renko': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="13" width="7" height="6" fill="currentColor" rx="0.5"/><rect x="9" y="8" width="7" height="6" fill="currentColor" rx="0.5"/><rect x="15" y="3" width="7" height="6" fill="currentColor" rx="0.5"/></svg>',
+        'footprint': '<svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.5" rx="1.5"/><line x1="12" y1="4" x2="12" y2="20" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2"/><line x1="6" y1="9" x2="10" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14" y1="9" x2="18" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="6" y1="15" x2="10" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+    };
+
+    const typeLabels = {
+        'candles': 'Candles',
+        'bars': 'Bars',
+        'hollow': 'Hollow candles',
+        'volume_candles': 'Volume candles',
+        'line': 'Line',
+        'line_markers': 'Line with markers',
+        'step_line': 'Step line',
+        'area': 'Area',
+        'hlc_area': 'HLC area',
+        'baseline': 'Baseline',
+        'columns': 'Columns',
+        'high_low': 'High-low',
+        'heikin_ashi': 'Heikin Ashi',
+        'renko': 'Renko',
+        'footprint': 'Volume footprint',
+    };
+
+    const label = typeLabels[type] || 'Candles';
+    const svgIcon = typeSvgIcons[type] || typeSvgIcons['candles'];
+    const iconEl = document.getElementById('hdr-type-icon');
+    const labelEl = document.getElementById('hdr-type-label');
+    if (iconEl) iconEl.innerHTML = svgIcon;
+    if (labelEl) labelEl.textContent = label;
+
+    document.querySelectorAll('.charttype-item').forEach(el => {
+        if (el.dataset.type === type) el.classList.add('active');
+        else el.classList.remove('active');
+    });
+
+    const panel = document.getElementById('charttype-panel');
+    if (panel) panel.style.display = 'none';
     console.log(`Chart type switched to: ${type}`);
+};
+
+window.switchChartType = function(type) {
+    selectChartType(type);
+};
+
+window.toggleTimeframePanel = function(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const panel = document.getElementById('timeframe-panel');
+    if (!panel) return;
+    const ctPanel = document.getElementById('charttype-panel');
+    if (ctPanel) ctPanel.style.display = 'none';
+    const indPanel = document.getElementById('ind-panel');
+    if (indPanel) indPanel.style.display = 'none';
+
+    const isHidden = panel.style.display === 'none';
+    panel.style.display = isHidden ? 'flex' : 'none';
+    if (isHidden) {
+        setTimeout(() => {
+            const input = document.getElementById('custom-tf-input');
+            if (input) input.focus();
+        }, 50);
+    }
+};
+
+window.selectTimeframe = function(tf) {
+    const panel = document.getElementById('timeframe-panel');
+    if (panel) panel.style.display = 'none';
+    switchTimeframe(tf);
+};
+
+window.handleCustomTfKey = function(e) {
+    if (e.key === 'Enter') {
+        const val = (e.target.value || '').trim();
+        if (val) {
+            selectTimeframe(val);
+            e.target.value = '';
+        }
+    }
 };
 
 window.switchTimeframe = function(tf) {
     const chart = getChartInstance();
+    const normTf = (tf || '1m').toString().trim();
 
     // During an active backtest session, change the timeframe INSIDE the
     // session — never exit backtest mode, never touch live data.
     if (window.ReplayController && window.ReplayController.sessionId) {
         const rc = window.ReplayController;
-        // Update header button active state
         document.querySelectorAll('.tv-tf-btn').forEach(btn => {
-            if (btn.textContent === tf) btn.classList.add('active');
+            if (btn.id === 'tf-dropdown-btn') return;
+            const bTf = btn.getAttribute('data-tf') || btn.textContent.trim();
+            if (bTf.toLowerCase() === normTf.toLowerCase()) btn.classList.add('active');
             else btn.classList.remove('active');
         });
-        rc.switchBacktestTimeframe(tf);
+        document.querySelectorAll('.tf-item').forEach(item => {
+            const itemTf = item.getAttribute('data-tf') || '';
+            if (itemTf.toLowerCase() === normTf.toLowerCase()) item.classList.add('active');
+            else item.classList.remove('active');
+        });
+        rc.switchBacktestTimeframe(normTf);
         return;
     }
 
-    if (chart) chart.setTimeframe(tf);
+    if (chart) chart.setTimeframe(normTf);
 
+    let matchedQuickBtn = false;
     document.querySelectorAll('.tv-tf-btn').forEach(btn => {
-        if (btn.textContent === tf) btn.classList.add('active');
-        else btn.classList.remove('active');
+        if (btn.id === 'tf-dropdown-btn') return;
+        const bTf = btn.getAttribute('data-tf') || btn.textContent.trim();
+        if (bTf.toLowerCase() === normTf.toLowerCase()) {
+            btn.classList.add('active');
+            matchedQuickBtn = true;
+        } else {
+            btn.classList.remove('active');
+        }
     });
-    console.log(`Timeframe switched to: ${tf}`);
+
+    document.querySelectorAll('.tf-item').forEach(item => {
+        const itemTf = item.getAttribute('data-tf') || '';
+        if (itemTf.toLowerCase() === normTf.toLowerCase()) {
+            item.classList.add('active');
+        } else {
+            item.classList.remove('active');
+        }
+    });
+
+    const arrowBtn = document.getElementById('tf-dropdown-btn');
+    if (arrowBtn) {
+        if (!matchedQuickBtn) {
+            arrowBtn.classList.add('active');
+            arrowBtn.textContent = `${normTf} ▼`;
+        } else {
+            arrowBtn.classList.remove('active');
+            arrowBtn.textContent = '▼';
+        }
+    }
+
+    console.log(`Timeframe switched to: ${normTf}`);
     initLiveWebSocket();
 };
 
@@ -1237,6 +1457,13 @@ window.selectWatchlistItem = function(symbol) {
     const chart = getChartInstance();
     if (chart) chart.setInstrument(symbol);
 
+    if (window.workspaceManagerInstance && typeof window.workspaceManagerInstance.updateActiveWorkspaceSymbol === 'function') {
+        window.workspaceManagerInstance.updateActiveWorkspaceSymbol(symbol);
+    }
+    if (window.workspaceUIBridgeInstance && typeof window.workspaceUIBridgeInstance.renderTabs === 'function') {
+        window.workspaceUIBridgeInstance.renderTabs();
+    }
+
     const detailsSymbol = document.getElementById('details-symbol-title');
     if (detailsSymbol) detailsSymbol.textContent = symbol;
 
@@ -1281,6 +1508,8 @@ window.selectWatchlistItem = function(symbol) {
             console.warn("Gate refused order:", data);
             alert(`Gate Refused Order\nReason: ${data.reason || data.message || data.status || 'REFUSED'}${data.unguarded ? ' (unguarded)' : ''}`);
         }
+        if (typeof updatePositionsTable === 'function') updatePositionsTable();
+        if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
     })
     .catch(err => {
         console.warn("REST API connection offline. Executing locally on canvas simulation:", err);
@@ -1294,16 +1523,155 @@ window.selectWatchlistItem = function(symbol) {
             chart.fitToScreen();
         }
         alert(`Simulated Order Placed!\n${side} ${volume} Lots ${symbol} at current price.`);
+        if (typeof updatePositionsTable === 'function') updatePositionsTable();
+        if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
     });
 };
 
+// ==========================================================================
+// P-CRC Dynamic Position Sizing (Layer 4 Conformal Risk Control)
+// ==========================================================================
+window.pcrcAutoSizingEnabled = true;
+
+window.calculatePCRCScaling = function(baseLots) {
+    if (!window.pcrcAutoSizingEnabled) {
+        return {
+            multiplier: 1.0,
+            effectiveLots: baseLots,
+            mode: 'MANUAL',
+            u: (typeof window.currentUncertainty === 'number') ? window.currentUncertainty : 0.30,
+            isExpansion: Boolean(window.currentExpansionDetected),
+            badgeText: 'OFF',
+            badgeColor: '#94a3b8'
+        };
+    }
+
+    let u = (typeof window.currentUncertainty === 'number') ? window.currentUncertainty : null;
+    let isExpansion = (typeof window.currentExpansionDetected === 'boolean') ? window.currentExpansionDetected : null;
+
+    // Check active chart's EDL indicator if cached values are null
+    const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+    if (chart && chart.indicators && chart.indicators.indicators) {
+        const edl = chart.indicators.indicators.find(i => i.type === 'edl');
+        if (edl && chart.bars && chart.bars.length > 0) {
+            const lastIdx = chart.bars.length - 1;
+            if (u === null && edl.outputs && edl.outputs.u && edl.outputs.u[lastIdx] != null) {
+                u = edl.outputs.u[lastIdx];
+            }
+            if (isExpansion === null && edl.outputs && edl.outputs.expansion && edl.outputs.expansion[lastIdx] != null) {
+                isExpansion = edl.outputs.expansion[lastIdx] > (edl.inputs.threshold || 0.50);
+            }
+        }
+    }
+
+    if (u === null) u = 0.30;
+    if (isExpansion === null) isExpansion = false;
+
+    let multiplier = 1.0;
+    let mode = 'NOMINAL';
+    let badgeColor = '#4ade80';
+
+    if (u > 0.50) {
+        multiplier = 0.0;
+        mode = 'REFUSED';
+        badgeColor = '#f87171';
+    } else if (u > 0.38) {
+        multiplier = 0.5;
+        mode = 'DEFENSIVE';
+        badgeColor = '#facc15';
+    } else if (u < 0.25 && isExpansion) {
+        multiplier = 1.5;
+        mode = 'ALPHA';
+        badgeColor = '#38bdf8';
+    } else {
+        multiplier = 1.0;
+        mode = 'NOMINAL';
+        badgeColor = '#4ade80';
+    }
+
+    let effectiveLots = Math.max(0.01, Math.round(baseLots * multiplier * 100) / 100);
+
+    return {
+        multiplier: multiplier,
+        effectiveLots: effectiveLots,
+        mode: mode,
+        u: u,
+        isExpansion: isExpansion,
+        badgeText: `${multiplier.toFixed(1)}x`,
+        badgeColor: badgeColor
+    };
+};
+
+window.updatePCRCOverlayBadge = function() {
+    const badge = document.getElementById('pcrc-auto-size-badge');
+    const label = document.getElementById('pcrc-mult-label');
+    const lotInput = document.getElementById('quick-lot-input');
+    if (!badge || !label) return;
+
+    const baseLots = lotInput ? parseFloat(lotInput.value) || 0.10 : 0.10;
+    const scaling = window.calculatePCRCScaling(baseLots);
+
+    if (!window.pcrcAutoSizingEnabled) {
+        label.textContent = 'OFF';
+        badge.style.color = '#94a3b8';
+        badge.style.borderColor = 'rgba(148,163,184,0.3)';
+        badge.title = 'P-CRC Auto-Sizing: OFF (Click to enable)';
+    } else {
+        label.textContent = `${scaling.multiplier.toFixed(1)}x`;
+        badge.style.color = scaling.badgeColor;
+        badge.style.borderColor = scaling.badgeColor;
+        badge.title = `P-CRC Sizing: ${scaling.mode} (${scaling.multiplier}x → ${scaling.effectiveLots} lots, u=${scaling.u.toFixed(3)}) — Click to disable`;
+    }
+};
+
+window.togglePCRCAutoSizing = function() {
+    window.pcrcAutoSizingEnabled = !window.pcrcAutoSizingEnabled;
+    window.updatePCRCOverlayBadge();
+    const state = window.pcrcAutoSizingEnabled ? 'ENABLED' : 'DISABLED';
+    if (window.appendJournalLog) {
+        window.appendJournalLog(`[P-CRC] Dynamic Position Auto-Sizing ${state}`, window.pcrcAutoSizingEnabled ? 'text-teal' : 'text-yellow');
+    }
+};
+
 window.submitQuickOrder = function(side) {
-    // In backtest mode, Quick Trade uses the backtest execution engine —
-    // it must never switch to live.
+    // In backtest mode, Quick Trade uses the backtest execution engine
+    const lotInput = document.getElementById('quick-lot-input');
+    const baseLots = lotInput ? parseFloat(lotInput.value) || 0.10 : 0.10;
+    const symbol = document.getElementById('symbol-input')?.value || 'EURUSD';
+
+    // Pre-trade Execution Refusal Gate Check (ADR 002)
+    const gate = (typeof window.checkTradeRefusalGate === 'function')
+        ? window.checkTradeRefusalGate()
+        : { approved: true };
+
+    if (!gate.approved) {
+        const refusalDetail = `[REFUSAL GATE] ${side} ${baseLots} ${symbol} BLOCKED: ${gate.reason}`;
+        console.warn(refusalDetail);
+        if (window.appendJournalLog) {
+            window.appendJournalLog(refusalDetail, 'text-red');
+        }
+        alert(`[GATE REFUSAL] Trade Inhibited by Execution Gate\n\nReason: ${gate.reason}\n\n• Uncertainty u: ${gate.uncertainty?.toFixed(3) || 'N/A'} (Max: ${gate.threshold?.toFixed(2) || '0.50'})\n• Volatility Expansion: ${gate.expansion || 'LOW'}\n\nTrade suppressed to prevent execution under high epistemic uncertainty.`);
+        return;
+    }
+
+    // P-CRC Dynamic Position Sizing (Layer 4)
+    const scaling = (typeof window.calculatePCRCScaling === 'function')
+        ? window.calculatePCRCScaling(baseLots)
+        : { multiplier: 1.0, effectiveLots: baseLots, mode: 'NOMINAL', u: 0.0 };
+
+    const lots = scaling.effectiveLots;
+
+    if (scaling.multiplier !== 1.0 && window.pcrcAutoSizingEnabled) {
+        const msg = `[P-CRC SIZING] ${scaling.mode} Mode (${scaling.multiplier}x): Adjusted ${baseLots} → ${lots} lots (u=${scaling.u.toFixed(3)})`;
+        console.log(msg);
+        if (window.appendJournalLog) {
+            window.appendJournalLog(msg, scaling.multiplier < 1.0 ? 'text-yellow' : 'text-teal');
+        }
+    }
+
     if (window.isBacktestMode && window.isBacktestMode()) {
         if (window.ReplayController && window.ReplayController.sessionId) {
-            const lotInput = document.getElementById('quick-lot-input');
-            if (lotInput) window.ReplayController.orderVolume = parseFloat(lotInput.value) || 0.01;
+            window.ReplayController.orderVolume = lots;
             window.ReplayController.placeOrder(side);
             return;
         }
@@ -1311,28 +1679,38 @@ window.submitQuickOrder = function(side) {
         alert('Quick Trade is unavailable outside a backtest session.\nUse Replay → Enter Backtest, or exit backtest mode.');
         return;
     }
-    const lotInput = document.getElementById('quick-lot-input');
-    const lots = lotInput ? parseFloat(lotInput.value) : 0.10;
-    const symbol = document.getElementById('symbol-input')?.value || 'EURUSD';
 
     window.placeOrderPayload(symbol, side, lots);
 };
 
- window.submitTicketOrder = function(side) {
+window.submitTicketOrder = function(side) {
     // If replay is active, route to the replay execution engine
     if (window.ReplayController && window.ReplayController.sessionId) {
         const lotInput = document.getElementById('ticket-lots');
         const tpInput = document.getElementById('ticket-tp');
         const slInput = document.getElementById('ticket-sl');
         if (lotInput) window.ReplayController.orderVolume = parseFloat(lotInput.value) || 0.01;
-        // Convert price-level TP/SL to pips if provided (replay backend expects pips)
-        // For now, use the defaults stored on ReplayController
         window.ReplayController.placeOrder(side);
         return;
     }
     const lotInput = document.getElementById('ticket-lots');
     const lots = lotInput ? parseFloat(lotInput.value) : 0.10;
     const symbol = document.getElementById('symbol-input')?.value || 'EURUSD';
+
+    // Pre-trade Execution Refusal Gate Check (ADR 002)
+    const gate = (typeof window.checkTradeRefusalGate === 'function')
+        ? window.checkTradeRefusalGate()
+        : { approved: true };
+
+    if (!gate.approved) {
+        const refusalDetail = `[REFUSAL GATE] Ticket ${side} ${lots} ${symbol} BLOCKED: ${gate.reason}`;
+        console.warn(refusalDetail);
+        if (window.appendJournalLog) {
+            window.appendJournalLog(refusalDetail, 'text-red');
+        }
+        alert(`[GATE REFUSAL] Trade Inhibited by Execution Gate\n\nReason: ${gate.reason}\n\n• Uncertainty u: ${gate.uncertainty?.toFixed(3) || 'N/A'} (Max: ${gate.threshold?.toFixed(2) || '0.50'})\n• Volatility Expansion: ${gate.expansion || 'LOW'}\n\nTrade suppressed to prevent execution under high epistemic uncertainty.`);
+        return;
+    }
 
     window.placeOrderPayload(symbol, side, lots);
 };
@@ -1629,19 +2007,443 @@ window.stopLiveWebSocket = function() {
 window.togglePatentMode = function(checkbox) {
     const patentTab = document.getElementById('tab-content-patent');
     const patentBtn = document.getElementById('strip-btn-patent');
+    const overlay = document.getElementById('chart-regime-overlay');
     if (checkbox.checked) {
         if (patentTab) patentTab.style.display = 'flex';
         if (patentBtn) patentBtn.style.display = 'flex';
+        if (overlay) overlay.style.display = 'flex';
     } else {
         if (patentTab) patentTab.style.display = 'none';
         if (patentBtn) patentBtn.style.display = 'none';
+        if (overlay) overlay.style.display = 'none';
         switchRightTab('watchlist');
     }
 };
 
-window.toggleIndicators = function() {
+/* ==========================================================================
+ * TradingView-Style Indicator Legend, Persistence, & Interactive Controls
+ * ========================================================================== */
+const IND_DEFINITIONS = {
+    sma: {
+        name: 'SMA',
+        fullName: 'Simple Moving Average',
+        formula: 'SMA_t = (1 / N) * sum(Price[t - i], i=0..N-1)',
+        pine: '//@version=5\nindicator("Simple Moving Average", overlay=true)\nlen = input.int(9, "Length")\nsrc = input(close, "Source")\nplot(ta.sma(src, len), color=color.yellow)'
+    },
+    ema: {
+        name: 'EMA',
+        fullName: 'Exponential Moving Average',
+        formula: 'EMA_t = alpha * Price_t + (1 - alpha) * EMA_{t-1}\nalpha = 2 / (N + 1)',
+        pine: '//@version=5\nindicator("Exponential Moving Average", overlay=true)\nlen = input.int(9, "Length")\nsrc = input(close, "Source")\nplot(ta.ema(src, len), color=color.yellow)'
+    },
+    vwap: {
+        name: 'VWAP',
+        fullName: 'Volume Weighted Average Price',
+        formula: 'VWAP_t = sum(TypicalPrice * Volume) / sum(Volume)\nTypicalPrice = (High + Low + Close) / 3',
+        pine: '//@version=5\nindicator("Volume Weighted Average Price", overlay=true)\nplot(ta.vwap, color=color.purple)'
+    },
+    volume: {
+        name: 'Volume',
+        fullName: 'Trading Volume',
+        formula: 'Volume_t = Total tick volume or deal size aggregated per bar',
+        pine: '//@version=5\nindicator("Volume", overlay=false)\nplot(volume, style=plot.style_columns, color=close >= open ? color.green : color.red)'
+    },
+    rsi: {
+        name: 'RSI',
+        fullName: 'Relative Strength Index',
+        formula: 'RSI = 100 - (100 / (1 + RS))\nRS = SmoothedAvgGain / SmoothedAvgLoss',
+        pine: '//@version=5\nindicator("Relative Strength Index", overlay=false)\nlen = input.int(14, "Length")\nplot(ta.rsi(close, len), color=color.purple)'
+    },
+    macd: {
+        name: 'MACD',
+        fullName: 'Moving Average Convergence Divergence',
+        formula: 'MACD = EMA(12) - EMA(26)\nSignal = EMA(9, MACD)\nHist = MACD - Signal',
+        pine: '//@version=5\nindicator("Moving Average Convergence Divergence", overlay=false)\n[macdLine, signalLine, histLine] = ta.macd(close, 12, 26, 9)\nplot(macdLine, color=color.blue)\nplot(signalLine, color=color.orange)\nplot(histLine, style=plot.style_histogram)'
+    },
+    edl: {
+        name: 'EDL Uncertainty & Expansion',
+        fullName: 'Evidential Deep Learning (Dirichlet Evidence & Volatility)',
+        formula: 'Evidence e >= 0 => alpha = e + 1, S = sum(alpha_k)\nBeliefs b_k = e_k / S, Epistemic Uncertainty u = K / S in [0, 1]\nTCP Refusal Gate physically inhibits order dispatch if u > 0.50',
+        pine: '// TrustLedger Evidential Refusal Gate (Layer 3)\n// u = K / S  (Dirichlet Epistemic Uncertainty)\n// Invariant: If u > 0.50, trade order is rejected at socket level'
+    }
+};
+
+const LEGEND_SVGS = {
+    eye: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    eyeOff: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+    gear: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    code: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+    trash: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    chevronUp: `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>`,
+    chevronDown: `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>`
+};
+
+window.saveIndicatorsState = function() {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const list = (chart.indicators.indicators || []).map(ind => ({
+        id: ind.id,
+        type: ind.type,
+        inputs: { ...ind.inputs },
+        style: { ...ind.style },
+        visible: ind.visible !== false
+    }));
+    try {
+        localStorage.setItem('trustledger_active_indicators', JSON.stringify(list));
+    } catch (e) {
+        console.warn('Could not save indicators to localStorage:', e);
+    }
+};
+
+window.restoreIndicatorsState = function() {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    let list = null;
+    try {
+        const raw = localStorage.getItem('trustledger_active_indicators');
+        if (raw) list = JSON.parse(raw);
+    } catch (e) {
+        console.warn('Could not load saved indicators:', e);
+    }
+    if (!Array.isArray(list) || list.length === 0) {
+        window.updateIndicatorLegend();
+        return;
+    }
+
+    chart.indicators.indicators = [];
+    list.forEach(item => {
+        const factory = chart.indicators.registry[item.type];
+        if (factory) {
+            const ind = new factory();
+            if (item.inputs) ind.inputs = { ...ind.inputs, ...item.inputs };
+            if (item.style) {
+                ind.style = { ...ind.style, ...item.style };
+                // Sanitize legacy vibe-coded colors from client localStorage
+                const legacyColors = ['#a855f7', '#8b5cf6', '#7c3aed', '#00f2fe', '#4ecdc4', '#2962ff'];
+                if (legacyColors.includes(ind.style.color ? ind.style.color.toLowerCase() : '')) {
+                    if (ind.type === 'ema') ind.style.color = '#f59e0b';
+                    else if (ind.type === 'sma') ind.style.color = '#3b82f6';
+                    else if (ind.type === 'vwap') ind.style.color = '#10b981';
+                    else if (ind.type === 'volume') ind.style.color = '#64748b';
+                    else ind.style.color = '#3b82f6';
+                }
+            }
+            ind.visible = item.visible !== false;
+            if (item.id) ind.id = item.id;
+            chart.indicators.indicators.push(ind);
+
+            if (item.type === 'edl' && chart.bars && chart.bars.length) {
+                ind.calculate(chart.bars);
+                if (window._regimePollNow) window._regimePollNow();
+            }
+        }
+    });
+
+    // Overwrite any legacy cached colors in localStorage
+    if (typeof window.saveIndicatorsState === 'function') {
+        window.saveIndicatorsState();
+    }
+
+    if (chart.bars && chart.bars.length) {
+        chart.indicators.calculateAll(chart.bars);
+    }
+
+    syncIndicatorPanelState();
+    window.updateIndicatorLegend();
+    chart.fitToScreen();
+    chart.draw();
+};
+
+window.updateIndicatorLegend = function(targetChart, targetEl) {
+    const chart = targetChart || getChartInstance();
+    if (!chart || !chart.indicators) return;
+
+    // Locate the legend element inside the active chart pane or container
+    let legendEl = targetEl;
+    if (!legendEl) {
+        const activePane = document.querySelector('.chart-pane.active') ||
+                           document.querySelector('.chart-pane') ||
+                           document.getElementById('chart-layout-container') ||
+                           document.querySelector('.tv-chart-section');
+        if (activePane) {
+            legendEl = activePane.querySelector('.chart-indicators-legend');
+            if (!legendEl) {
+                legendEl = document.createElement('div');
+                legendEl.className = 'chart-indicators-legend';
+                activePane.appendChild(legendEl);
+            }
+        }
+    }
+    if (!legendEl) {
+        legendEl = document.getElementById('chart-indicators-legend');
+    }
+    if (!legendEl) return;
+
+    const indicators = chart.indicators.indicators || [];
+    if (indicators.length === 0) {
+        legendEl.innerHTML = '';
+        legendEl.style.display = 'none';
+        return;
+    }
+
+    legendEl.style.display = 'flex';
+    // Default to false (expanded) so dropdown is open and visible initially
+    const isCollapsed = localStorage.getItem('trustledger_legend_collapsed') === 'true';
+
+    let html = `
+        <div class="legend-header-bar">
+            <button class="legend-collapse-btn ${isCollapsed ? 'collapsed' : ''}" onclick="event.stopPropagation(); event.preventDefault(); toggleIndicatorLegendCollapse();" title="${isCollapsed ? 'Expand indicators' : 'Collapse indicators'} (${indicators.length} active)">
+                <span class="legend-arrow">${isCollapsed ? '▼' : '▲'}</span>
+                <span>${indicators.length}</span>
+            </button>
+        </div>
+    `;
+
+    if (!isCollapsed) {
+        html += `<div class="legend-items-list">`;
+        indicators.forEach(ind => {
+            const def = IND_DEFINITIONS[ind.type] || { name: ind.type.toUpperCase() };
+            const isVis = ind.visible !== false;
+            const color = (ind.style && ind.style.color) || '#38bdf8';
+
+            let params = '';
+            if (ind.type === 'sma' || ind.type === 'ema' || ind.type === 'rsi') {
+                params = `${ind.inputs.period || 9} ${ind.inputs.source || 'close'}`;
+            } else if (ind.type === 'macd') {
+                params = `${ind.inputs.fastPeriod || 12} ${ind.inputs.slowPeriod || 26} ${ind.inputs.signalPeriod || 9}`;
+            } else if (ind.type === 'edl') {
+                params = `u≤${ind.inputs.threshold || 0.50}`;
+            }
+
+            html += `
+                <div class="legend-ind-row ${isVis ? '' : 'hidden-ind'}" id="legend-row-${ind.id}">
+                    <span class="legend-ind-chip" style="background:${color};"></span>
+                    <span class="legend-ind-name">${def.name}</span>
+                    ${params ? `<span class="legend-ind-params">${params}</span>` : ''}
+                    <div class="legend-actions">
+                        <button class="legend-act-btn" onclick="event.stopPropagation(); event.preventDefault(); toggleIndicatorVisibility('${ind.id}');" title="${isVis ? 'Hide on chart' : 'Show on chart'}">
+                            ${isVis ? LEGEND_SVGS.eye : LEGEND_SVGS.eyeOff}
+                        </button>
+                        <button class="legend-act-btn" onclick="event.stopPropagation(); event.preventDefault(); openIndicatorSettings('${ind.id}');" title="Settings">
+                            ${LEGEND_SVGS.gear}
+                        </button>
+                        <button class="legend-act-btn" onclick="event.stopPropagation(); event.preventDefault(); showIndicatorCode('${ind.id}');" title="Source Code & Formula">
+                            ${LEGEND_SVGS.code}
+                        </button>
+                        <button class="legend-act-btn btn-remove" onclick="event.stopPropagation(); event.preventDefault(); removeIndicatorFromChart('${ind.id}');" title="Remove from selected list">
+                            ${LEGEND_SVGS.trash}
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+        html += `</div>`;
+    }
+
+    legendEl.innerHTML = html;
+
+    // Prevent canvas drag or pane focus disruption when clicking anywhere on legend
+    if (!legendEl._boundMouseShield) {
+        legendEl._boundMouseShield = true;
+        legendEl.addEventListener('mousedown', (e) => e.stopPropagation());
+        legendEl.addEventListener('mouseup', (e) => e.stopPropagation());
+    }
+};
+
+window.toggleIndicatorLegendCollapse = function() {
+    const isCollapsed = localStorage.getItem('trustledger_legend_collapsed') === 'true';
+    localStorage.setItem('trustledger_legend_collapsed', isCollapsed ? 'false' : 'true');
+    window.updateIndicatorLegend();
+};
+
+window.toggleIndicatorVisibility = function(id) {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const ind = chart.indicators.indicators.find(i => i.id === id);
+    if (!ind) return;
+    ind.visible = ind.visible === false ? true : false;
+    window.saveIndicatorsState();
+    window.updateIndicatorLegend();
+    chart.fitToScreen();
+    chart.draw();
+};
+
+window.removeIndicatorFromChart = function(id) {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const ind = chart.indicators.indicators.find(i => i.id === id);
+    const type = ind ? ind.type : null;
+    chart.indicators.indicators = chart.indicators.indicators.filter(i => i.id !== id);
+
+    if (type && !chart.indicators.indicators.some(i => i.type === type)) {
+        const cb = document.querySelector(`#ind-panel input[data-ind-type="${type}"]`);
+        if (cb) cb.checked = false;
+    }
+    window.saveIndicatorsState();
+    window.updateIndicatorLegend();
+    if (chart.bars && chart.bars.length) chart.indicators.calculateAll(chart.bars);
+    chart.fitToScreen();
+    chart.draw();
+};
+
+window.openIndicatorSettings = function(id) {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const ind = chart.indicators.indicators.find(i => i.id === id);
+    if (!ind) return;
+    window._editingIndicatorId = id;
+
+    const def = IND_DEFINITIONS[ind.type] || { name: ind.type.toUpperCase() };
+    const titleEl = document.getElementById('ind-settings-title');
+    if (titleEl) titleEl.textContent = `${def.name} Settings`;
+
+    const bodyEl = document.getElementById('ind-settings-body');
+    if (!bodyEl) return;
+
+    let fieldsHtml = '';
+    if (ind.type === 'sma' || ind.type === 'ema' || ind.type === 'rsi') {
+        fieldsHtml += `
+            <div class="ind-form-row">
+                <label>Length / Period:</label>
+                <input type="number" id="ind-set-period" min="1" max="500" value="${ind.inputs.period || 9}">
+            </div>
+            <div class="ind-form-row">
+                <label>Source:</label>
+                <select id="ind-set-source">
+                    <option value="close" ${ind.inputs.source === 'close' ? 'selected' : ''}>Close</option>
+                    <option value="open" ${ind.inputs.source === 'open' ? 'selected' : ''}>Open</option>
+                    <option value="high" ${ind.inputs.source === 'high' ? 'selected' : ''}>High</option>
+                    <option value="low" ${ind.inputs.source === 'low' ? 'selected' : ''}>Low</option>
+                </select>
+            </div>
+        `;
+    } else if (ind.type === 'macd') {
+        fieldsHtml += `
+            <div class="ind-form-row">
+                <label>Fast Length:</label>
+                <input type="number" id="ind-set-fast" min="1" max="200" value="${ind.inputs.fastPeriod || 12}">
+            </div>
+            <div class="ind-form-row">
+                <label>Slow Length:</label>
+                <input type="number" id="ind-set-slow" min="1" max="200" value="${ind.inputs.slowPeriod || 26}">
+            </div>
+            <div class="ind-form-row">
+                <label>Signal Smoothing:</label>
+                <input type="number" id="ind-set-signal" min="1" max="200" value="${ind.inputs.signalPeriod || 9}">
+            </div>
+        `;
+    } else if (ind.type === 'edl') {
+        fieldsHtml += `
+            <div class="ind-form-row">
+                <label>Refusal Threshold (u):</label>
+                <input type="number" id="ind-set-threshold" min="0.1" max="0.9" step="0.05" value="${ind.inputs.threshold || 0.5}">
+            </div>
+        `;
+    }
+
+    const curColor = (ind.style && ind.style.color) || '#38bdf8';
+    const curWidth = (ind.style && ind.style.width) || 1.5;
+    fieldsHtml += `
+        <div class="ind-form-row">
+            <label>Line Color:</label>
+            <input type="color" id="ind-set-color" value="${curColor}">
+        </div>
+        <div class="ind-form-row">
+            <label>Line Width:</label>
+            <input type="number" id="ind-set-width" min="1" max="5" step="0.5" value="${curWidth}">
+        </div>
+    `;
+
+    bodyEl.innerHTML = fieldsHtml;
+    const modal = document.getElementById('indicator-settings-modal');
+    if (modal) modal.style.display = 'flex';
+};
+
+window.closeIndicatorSettings = function() {
+    window._editingIndicatorId = null;
+    const modal = document.getElementById('indicator-settings-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.applyIndicatorSettings = function() {
+    const id = window._editingIndicatorId;
+    if (!id) return;
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const ind = chart.indicators.indicators.find(i => i.id === id);
+    if (!ind) return;
+
+    const periodInput = document.getElementById('ind-set-period');
+    if (periodInput) ind.inputs.period = parseInt(periodInput.value, 10) || 9;
+
+    const sourceInput = document.getElementById('ind-set-source');
+    if (sourceInput) ind.inputs.source = sourceInput.value || 'close';
+
+    const fastInput = document.getElementById('ind-set-fast');
+    if (fastInput) ind.inputs.fastPeriod = parseInt(fastInput.value, 10) || 12;
+
+    const slowInput = document.getElementById('ind-set-slow');
+    if (slowInput) ind.inputs.slowPeriod = parseInt(slowInput.value, 10) || 26;
+
+    const signalInput = document.getElementById('ind-set-signal');
+    if (signalInput) ind.inputs.signalPeriod = parseInt(signalInput.value, 10) || 9;
+
+    const threshInput = document.getElementById('ind-set-threshold');
+    if (threshInput) ind.inputs.threshold = parseFloat(threshInput.value) || 0.5;
+
+    const colorInput = document.getElementById('ind-set-color');
+    if (colorInput) ind.style.color = colorInput.value;
+
+    const widthInput = document.getElementById('ind-set-width');
+    if (widthInput) ind.style.width = parseFloat(widthInput.value) || 1.5;
+
+    if (chart.bars && chart.bars.length) {
+        chart.indicators.calculateAll(chart.bars);
+    }
+    window.saveIndicatorsState();
+    window.updateIndicatorLegend();
+    chart.draw();
+    window.closeIndicatorSettings();
+};
+
+window.showIndicatorCode = function(id) {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    const ind = chart.indicators.indicators.find(i => i.id === id);
+    if (!ind) return;
+    const def = IND_DEFINITIONS[ind.type] || { name: ind.type.toUpperCase(), fullName: ind.type, formula: '', pine: '' };
+
+    const titleEl = document.getElementById('ind-code-title');
+    if (titleEl) titleEl.textContent = `${def.fullName || def.name} — Formula & Code`;
+
+    const bodyEl = document.getElementById('ind-code-body');
+    if (bodyEl) {
+        bodyEl.innerHTML = `
+            <div style="margin-bottom:12px;">
+                <strong style="color:#e2e8f0; font-size:11px; text-transform:uppercase; letter-spacing:0.5px;">Mathematical Formulation</strong>
+                <pre style="background:#090b11; border:1px solid #1e293b; border-radius:4px; padding:8px 10px; color:#38bdf8; font-family:var(--font-mono, monospace); font-size:11px; margin-top:4px; white-space:pre-wrap;">${def.formula}</pre>
+            </div>
+            <div>
+                <strong style="color:#e2e8f0; font-size:11px; text-transform:uppercase; letter-spacing:0.5px;">Pine Script / Architecture Logic</strong>
+                <pre style="background:#090b11; border:1px solid #1e293b; border-radius:4px; padding:8px 10px; color:#facc15; font-family:var(--font-mono, monospace); font-size:11px; margin-top:4px; white-space:pre-wrap;">${def.pine}</pre>
+            </div>
+        `;
+    }
+    const modal = document.getElementById('indicator-code-modal');
+    if (modal) modal.style.display = 'flex';
+};
+
+window.closeIndicatorCode = function() {
+    const modal = document.getElementById('indicator-code-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.toggleIndicators = function(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
     const panel = document.getElementById('ind-panel');
     if (!panel) return;
+    const ctPanel = document.getElementById('charttype-panel');
+    if (ctPanel) ctPanel.style.display = 'none';
     const isOpen = panel.style.display !== 'none';
     if (!isOpen) syncIndicatorPanelState();
     panel.style.display = isOpen ? 'none' : 'block';
@@ -1658,28 +2460,68 @@ function syncIndicatorPanelState() {
 }
 
 document.addEventListener('click', (e) => {
-    const wrap = document.querySelector('.ind-btn-wrap');
-    const panel = document.getElementById('ind-panel');
-    if (panel && wrap && !wrap.contains(e.target) && panel.style.display !== 'none') {
-        panel.style.display = 'none';
+    const indWrap = document.getElementById('ind-btn-wrap') || document.querySelector('.ind-btn-wrap');
+    const indPanel = document.getElementById('ind-panel');
+    if (indPanel && indWrap && !indWrap.contains(e.target) && indPanel.style.display !== 'none') {
+        indPanel.style.display = 'none';
+    }
+
+    const typeWrap = document.getElementById('charttype-btn-wrap');
+    const typePanel = document.getElementById('charttype-panel');
+    if (typePanel && typeWrap && !typeWrap.contains(e.target) && typePanel.style.display !== 'none') {
+        typePanel.style.display = 'none';
+    }
+
+    const tfWrap = document.getElementById('tf-dropdown-wrap');
+    const tfPanel = document.getElementById('timeframe-panel');
+    if (tfPanel && tfWrap && !tfWrap.contains(e.target) && tfPanel.style.display !== 'none') {
+        tfPanel.style.display = 'none';
     }
 });
 
 // Add/remove an indicator on the live chart via the manual toggle panel.
-// The panel(s) the indicator lives in are re-rendered automatically by the
-// chart engine; we just re-run indicator calculation for the current bars.
 window.setIndicator = function(el) {
     const chart = getChartInstance();
     if (!chart) return;
     const type = el.getAttribute('data-ind-type');
     if (el.checked) {
-        chart.indicators.addIndicator(type, { period: type === 'rsi' ? 14 : (type === 'macd' ? 12 : 9), source: 'close' });
+        const exists = chart.indicators.indicators.find(i => i.type === type);
+        if (!exists) {
+            const ind = chart.indicators.addIndicator(type, { period: type === 'rsi' ? 14 : (type === 'macd' ? 12 : 9), source: 'close' });
+            if (type === 'edl' && ind) {
+                if (chart.bars && chart.bars.length) {
+                    ind.calculate(chart.bars);
+                    if (window._regimePollNow) window._regimePollNow();
+                }
+            }
+        }
     } else {
         // Remove all instances of this type
         chart.indicators.indicators = chart.indicators.indicators.filter(i => i.type !== type);
     }
     if (chart.bars && chart.bars.length) chart.indicators.calculateAll(chart.bars);
+    window.saveIndicatorsState();
+    window.updateIndicatorLegend();
+    chart.fitToScreen();
+    chart.draw();
     console.log(`Indicator ${type} -> ${el.checked ? 'ON' : 'OFF'}`);
+};
+
+// EDL sub-pane data handler — bar-by-bar push from live WebSocket and replay steps
+window.pushEDLToChart = function(barIndex, uncertainty, volProb) {
+    const chart = getChartInstance();
+    if (!chart) return;
+    const edl = chart.indicators.indicators.find(i => i.type === 'edl');
+    if (!edl) return;
+    const idx = (typeof barIndex === 'number') ? barIndex : (chart.bars.length - 1);
+    if (typeof edl.setEDLData === 'function') {
+        edl.setEDLData(idx, uncertainty, volProb);
+    } else {
+        if (!edl.outputs.u) edl.outputs.u = new Array(chart.bars.length).fill(null);
+        if (!edl.outputs.expansion) edl.outputs.expansion = new Array(chart.bars.length).fill(null);
+        edl.outputs.u[idx] = uncertainty;
+        edl.outputs.expansion[idx] = volProb;
+    }
 };
 
 window.triggerReplayStep = function() {
@@ -2321,6 +3163,12 @@ function selectWatchlistItem(symbol) {
     if (orderFlowChartInstance) {
         orderFlowChartInstance.setInstrument(symbol);
     }
+    if (window.workspaceManagerInstance && typeof window.workspaceManagerInstance.updateActiveWorkspaceSymbol === 'function') {
+        window.workspaceManagerInstance.updateActiveWorkspaceSymbol(symbol);
+    }
+    if (window.workspaceUIBridgeInstance && typeof window.workspaceUIBridgeInstance.renderTabs === 'function') {
+        window.workspaceUIBridgeInstance.renderTabs();
+    }
 
     const detailsSymbol = document.getElementById('details-symbol-title');
     if (detailsSymbol) detailsSymbol.textContent = symbol;
@@ -2329,73 +3177,194 @@ function selectWatchlistItem(symbol) {
 }
 
 function submitQuickOrder(side) {
-    const lotInput = document.getElementById('quick-lot-input');
-    // In backtest mode, Quick Trade uses the backtest execution engine.
-    if (window.isBacktestMode && window.isBacktestMode()) {
-        if (window.ReplayController && window.ReplayController.sessionId) {
-            if (lotInput) window.ReplayController.orderVolume = parseFloat(lotInput.value) || 0.01;
-            window.ReplayController.placeOrder(side);
-            return;
-        }
-        alert('Quick Trade is unavailable outside a backtest session.\nUse Replay → Enter Backtest, or exit backtest mode.');
-        return;
+    if (typeof window.submitQuickOrder === 'function') {
+        return window.submitQuickOrder(side);
     }
+    const lotInput = document.getElementById('quick-lot-input');
     const lots = lotInput ? parseFloat(lotInput.value) : 0.10;
     const symbol = document.getElementById('symbol-input')?.value || 'EURUSD';
+    placeOrderPayload(symbol, side, lots);
+}
 
-    if (tradingEngineInstance) {
-        tradingEngineInstance.submitOrder(symbol, side, lots).then(order => {
-            const msg = `Order ${order.id}: ${side} ${lots} ${symbol} → ${order.state}`;
-            if (window.appendJournalLog) {
-                window.appendJournalLog(msg, order.state === 'filled' ? 'text-green' : 'text-red');
-            }
-            updatePositionsTable();
-            updateAccountFromBroker();
-        });
-    } else {
-        placeOrderPayload(symbol, side, lots);
+function placeOrderPayload(symbol, side, volume, sl = null, tp = null) {
+    // Pre-trade Execution Refusal Gate Check (ADR 002)
+    const gate = (typeof window.checkTradeRefusalGate === 'function')
+        ? window.checkTradeRefusalGate()
+        : { approved: true };
+
+    if (!gate.approved) {
+        const msg = `[REFUSAL GATE] ${side} ${volume} ${symbol} BLOCKED: ${gate.reason}`;
+        console.warn(msg);
+        if (window.appendJournalLog) {
+            window.appendJournalLog(msg, 'text-red');
+        }
+        alert(`[GATE REFUSAL] Trade Inhibited by Execution Gate\n\nReason: ${gate.reason}\n\n• Uncertainty u: ${gate.uncertainty?.toFixed(3) || 'N/A'} (Max: ${gate.threshold?.toFixed(2) || '0.50'})\n• Volatility Expansion: ${gate.expansion || 'LOW'}\n\nTrade suppressed to protect capital during unconfirmed market regimes.`);
+        return;
     }
+
+    const u = gate.uncertainty || 0.0;
+    const expDetected = gate.expansion === 'DETECTED';
+
+    fetch('http://localhost:8000/api/v1/gate/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            account_id: 'acc_1',
+            symbol: symbol,
+            side: side,
+            volume: volume,
+            stop_loss: sl,
+            take_profit: tp,
+            snapshot: {
+                strategy_id: "live_panel",
+                symbol: symbol,
+                epistemic_uncertainty: u,
+                expansion: expDetected ? "DETECTED" : "LOW",
+                vol_expansion_detected: expDetected,
+                regime: expDetected ? "high_volatility" : "ranging",
+                approved: gate.approved,
+                refusal_reason: gate.reason || null
+            }
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success' || data.approved) {
+            const msg = `Live Order Executed: ${side} ${volume} Lots ${symbol}`;
+            if (window.appendJournalLog) {
+                window.appendJournalLog(msg, 'text-green');
+            }
+            alert(`Order Executed Successfully!\n${side} ${volume} Lots ${symbol}`);
+        } else {
+            const reason = data.reason || data.detail || JSON.stringify(data);
+            if (window.appendJournalLog) {
+                window.appendJournalLog(`Order Refused by Gate: ${reason}`, 'text-red');
+            }
+            alert(`[GATE REFUSAL] Order Blocked by Execution Gate\nReason: ${reason}`);
+        }
+        updatePositionsTable();
+        updateAccountFromBroker();
+    })
+    .catch(err => {
+        console.error('Failed to submit live order via REST API:', err);
+        alert('Order Submission Failed: API unreachable.');
+    });
+}
+
+function updateAccountFromBroker() {
+    fetch('http://localhost:8000/api/v1/broker/account')
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                const accEl = document.getElementById('terminal-account-id');
+                const eqEl = document.getElementById('terminal-equity');
+                if (accEl && data.account_id) accEl.textContent = data.account_id;
+                if (eqEl) {
+                    const eq = data.equity ?? data.balance ?? 10000.0;
+                    eqEl.textContent = `$${Number(eq).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                }
+            }
+        })
+        .catch(err => {
+            console.warn('Failed to fetch broker account info:', err);
+        });
 }
 
 function updatePositionsTable() {
     const tbody = document.getElementById('positions-table-body');
     if (!tbody) return;
 
-    if (!tradingEngineInstance) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">Trading engine not initialized.</td></tr>';
+    // In replay/backtest mode, read from tradingEngineInstance if available
+    if (window.isBacktestMode && window.isBacktestMode() && tradingEngineInstance) {
+        const positions = tradingEngineInstance.positionManager.getOpenPositions();
+        const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+        if (chart && typeof chart.setLivePositions === 'function') {
+            chart.setLivePositions(positions);
+        }
+        if (positions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No active positions. Click BUY or SELL above to execute a trade.</td></tr>';
+            return;
+        }
+        let html = '';
+        positions.forEach(pos => {
+            const pnlClass = pos.floatingPnl >= 0 ? 'highlight-green' : 'highlight-red';
+            html += `<tr>
+                <td>${pos.ticket}</td>
+                <td>${pos.symbol}</td>
+                <td class="${pos.side === 'BUY' ? 'highlight-green' : 'highlight-red'}">${pos.side}</td>
+                <td>${pos.volume}</td>
+                <td>${Number(pos.entryPrice || 0).toFixed(5)}</td>
+                <td class="${pnlClass}">${pos.floatingPnl >= 0 ? '+' : ''}${Number(pos.floatingPnl || 0).toFixed(2)}</td>
+                <td><button class="btn btn-xs btn-sell" onclick="quickClosePosition('${pos.ticket}', '${pos.symbol}')">Close</button></td>
+            </tr>`;
+        });
+        tbody.innerHTML = html;
         return;
     }
 
-    const positions = tradingEngineInstance.positionManager.getOpenPositions();
-    if (positions.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No active positions. Click BUY or SELL above to execute a trade.</td></tr>';
-        return;
-    }
+    // Live mode: fetch from backend /api/v1/positions (MT5 bridge)
+    fetch('http://localhost:8000/api/v1/positions')
+        .then(r => r.json())
+        .then(data => {
+            const positions = (data && data.positions) ? data.positions : [];
+            const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+            if (chart && typeof chart.setLivePositions === 'function') {
+                chart.setLivePositions(positions);
+            }
+            if (positions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No active positions. Click BUY or SELL above to execute a trade.</td></tr>';
+                return;
+            }
 
-    let html = '';
-    positions.forEach(pos => {
-        const pnlClass = pos.floatingPnl >= 0 ? 'highlight-green' : 'highlight-red';
-        html += `<tr>
-            <td>${pos.ticket}</td>
-            <td>${pos.symbol}</td>
-            <td class="${pos.side === 'BUY' ? 'highlight-green' : 'highlight-red'}">${pos.side}</td>
-            <td>${pos.volume}</td>
-            <td>${pos.entryPrice.toFixed(5)}</td>
-            <td class="${pnlClass}">${pos.floatingPnl >= 0 ? '+' : ''}${pos.floatingPnl.toFixed(2)}</td>
-            <td><button class="btn btn-xs btn-sell" onclick="quickClosePosition(${pos.ticket})">Close</button></td>
-        </tr>`;
-    });
-    tbody.innerHTML = html;
+            let html = '';
+            positions.forEach(pos => {
+                const pnl = pos.floatingPnl ?? pos.profit ?? 0.0;
+                const pnlClass = pnl >= 0 ? 'highlight-green' : 'highlight-red';
+                const entry = pos.entryPrice ?? pos.entry_price ?? 0.0;
+                html += `<tr>
+                    <td>${pos.ticket}</td>
+                    <td>${pos.symbol}</td>
+                    <td class="${pos.side === 'BUY' ? 'highlight-green' : 'highlight-red'}">${pos.side}</td>
+                    <td>${pos.volume}</td>
+                    <td>${Number(entry).toFixed(5)}</td>
+                    <td class="${pnlClass}">${pnl >= 0 ? '+' : ''}${Number(pnl).toFixed(2)}</td>
+                    <td><button class="btn btn-xs btn-sell" onclick="quickClosePosition('${pos.ticket}', '${pos.symbol}')">Close</button></td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        })
+        .catch(err => {
+            console.warn('Failed to fetch open positions:', err);
+        });
 }
 
-function quickClosePosition(ticket) {
-    if (!tradingEngineInstance) return;
-    tradingEngineInstance.closePosition(ticket).then(result => {
+function quickClosePosition(ticket, symbol = 'EURUSD') {
+    if (window.isBacktestMode && window.isBacktestMode() && tradingEngineInstance) {
+        tradingEngineInstance.closePosition(ticket).then(result => {
+            if (window.appendJournalLog) {
+                appendJournalLog(`Position ${ticket}: ${result.status}`, result.status === 'success' ? 'text-green' : 'text-red');
+            }
+            updatePositionsTable();
+            updateAccountFromBroker();
+        });
+        return;
+    }
+
+    fetch('http://localhost:8000/api/v1/gate/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account_id: 'acc_1', symbol: symbol, ticket: ticket ? Number(ticket) : null })
+    })
+    .then(r => r.json())
+    .then(data => {
         if (window.appendJournalLog) {
-            appendJournalLog(`Position ${ticket}: ${result.status}`, result.status === 'success' ? 'text-green' : 'text-red');
+            appendJournalLog(`Position ${ticket} closed: ${data.status || 'success'}`, 'text-green');
         }
         updatePositionsTable();
         updateAccountFromBroker();
+    })
+    .catch(err => {
+        console.error('Failed to close position:', err);
     });
 }
 
@@ -2598,34 +3567,149 @@ window.submitBrokerConnection = function(e) {
 };
 
 // ---------------------------------------------------------------------------
-// Regime Badge & Uncertainty Meter
+// Expansion Badge & Uncertainty Meter — ADR 002: Dual-output EDL
+// VOL_EXPANSION (p = EDL belief HIGH_VOLATILITY) + UNCERTAINTY (u = K/S)
 // ---------------------------------------------------------------------------
 
 const REGIME_COLORS = {
-    trending: '#4ecdc4',
-    ranging: '#888',
-    high_volatility: '#ff6b6b',
+    trending: '#10b981',
+    ranging: '#9ca3af',
+    high_volatility: '#f43f5e',
 };
 
-function updateRegimeDisplay(regime, uncertainty) {
-    const label = document.getElementById('regime-label');
+// Legacy alias for backward-compat with any external callers still using regime string
+const EXPANSION_THRESHOLD = 0.5; // VOL_EXPANSION probability threshold for DETECTED
+
+function updateExpansionBadge(volExpansionProb, uncertainty, bayesianKlDrift) {
+    const label = document.getElementById('expansion-label') || document.getElementById('regime-label');
+    const badge = document.getElementById('expansion-badge') || document.getElementById('regime-badge');
     const bar = document.getElementById('uncertainty-bar');
     const val = document.getElementById('uncertainty-value');
+    const klLabel = document.getElementById('bayesian-kl-label');
     if (!label || !bar || !val) return;
 
-    const r = (regime || '').toLowerCase();
-    const color = REGIME_COLORS[r] || '#888';
-    label.textContent = r.toUpperCase();
-    label.style.color = color;
+    // Normalize volExpansionProb: may be 0..1, or regime string high_volatility
+    let p = 0;
+    if (typeof volExpansionProb === 'string') {
+        p = volExpansionProb.toLowerCase() === 'high_volatility' ? 0.85 : 0.15;
+    } else if (typeof volExpansionProb === 'number') {
+        p = Math.min(1, Math.max(0, volExpansionProb));
+    }
 
+    const detected = p > EXPANSION_THRESHOLD;
+    label.textContent = detected ? 'DETECTED' : 'LOW';
+    label.style.color = detected ? '#3b82f6' : '#9ca3af';
+    if (badge) badge.style.borderColor = detected ? '#3b82f6' : '#282c37';
+
+    // Uncertainty u = K/S — three-tier ADR 002
     const u = Math.min(1, Math.max(0, uncertainty || 0));
     bar.style.width = (u * 100) + '%';
-    bar.style.background = u > 0.7 ? '#ff6b6b' : u > 0.4 ? '#ffa726' : '#4ecdc4';
+    let uColor;
+    if (u < 0.35) uColor = '#10b981'; // Low — Safe (Pine)
+    else if (u <= 0.50) uColor = '#f59e0b'; // Moderate (Amber)
+    else uColor = '#f43f5e'; // High — Fakeout Alert (Rose)
+    bar.style.background = uColor;
     val.textContent = u.toFixed(3);
-    val.style.color = u > 0.7 ? '#ff6b6b' : u > 0.4 ? '#ffa726' : '#4ecdc4';
+    val.style.color = uColor;
+
+    // Update Bayesian Continual Learning KL drift label
+    if (klLabel) {
+        const kl = (typeof bayesianKlDrift === 'number') ? bayesianKlDrift : (window.currentBayesianDrift || 0.0);
+        klLabel.textContent = 'D_KL: ' + kl.toFixed(2);
+        window.currentBayesianDrift = kl;
+    }
+
+    // Cache live EDL metrics for the pre-trade Refusal Gate
+    window.currentUncertainty = u;
+    window.currentExpansionProb = p;
+    window.currentExpansionDetected = detected;
+    if (typeof window.updatePCRCOverlayBadge === 'function') {
+        window.updatePCRCOverlayBadge();
+    }
 }
 
-let _regimePollInterval = null;
+// Pre-trade Execution Refusal Gate Validator (ADR 002 & Module C Guardian)
+window.checkTradeRefusalGate = function() {
+    let u = (typeof window.currentUncertainty === 'number') ? window.currentUncertainty : null;
+    let detected = (typeof window.currentExpansionDetected === 'boolean') ? window.currentExpansionDetected : null;
+
+    // Check the active chart's EDL indicator if available
+    const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+    let threshold = 0.50;
+    if (chart && chart.indicators && chart.indicators.indicators) {
+        const edl = chart.indicators.indicators.find(i => i.type === 'edl');
+        if (edl) {
+            threshold = (edl.inputs && edl.inputs.threshold) ? edl.inputs.threshold : 0.50;
+            if (chart.bars && chart.bars.length > 0) {
+                const lastIdx = chart.bars.length - 1;
+                if (u === null && edl.outputs && edl.outputs.u && edl.outputs.u[lastIdx] != null) {
+                    u = edl.outputs.u[lastIdx];
+                }
+                if (detected === null && edl.outputs && edl.outputs.expansion && edl.outputs.expansion[lastIdx] != null) {
+                    detected = edl.outputs.expansion[lastIdx] > (edl.inputs.threshold || 0.50);
+                }
+            }
+        }
+    }
+
+    if (u === null) u = 0.0;
+    if (detected === null) detected = false;
+
+    // 1. High Epistemic Uncertainty check (Fakeout Risk)
+    const isHighUncertainty = u > threshold;
+    // 2. Low Volatility Expansion check (Breakout missing)
+    const isLowExpansion = !detected;
+
+    if (isHighUncertainty && isLowExpansion) {
+        return {
+            approved: false,
+            reason: `HIGH UNCERTAINTY (u=${u.toFixed(3)} > ${threshold.toFixed(2)}) & LOW VOLATILITY EXPANSION`,
+            uncertainty: u,
+            threshold: threshold,
+            expansion: 'LOW'
+        };
+    }
+
+    if (isHighUncertainty) {
+        return {
+            approved: false,
+            reason: `HIGH EPISTEMIC UNCERTAINTY (u=${u.toFixed(3)} > ${threshold.toFixed(2)}) — Fakeout Risk`,
+            uncertainty: u,
+            threshold: threshold,
+            expansion: detected ? 'DETECTED' : 'LOW'
+        };
+    }
+
+    if (isLowExpansion) {
+        return {
+            approved: false,
+            reason: `LOW VOLATILITY EXPANSION — Confirmed Breakout Signal Required`,
+            uncertainty: u,
+            threshold: threshold,
+            expansion: 'LOW'
+        };
+    }
+
+    return {
+        approved: true,
+        uncertainty: u,
+        threshold: threshold,
+        expansion: 'DETECTED'
+    };
+};
+
+// Backward-compat wrapper: regime string -> expansion badge
+function updateRegimeDisplay(regime, uncertainty) {
+    // Map legacy regime to volExpansionProb for the new badge
+    let p;
+    const r = (regime || '').toLowerCase();
+    if (r === 'high_volatility') p = 0.85;
+    else if (r === 'trending') p = 0.60;
+    else p = 0.15; // ranging
+    return updateExpansionBadge(p, uncertainty);
+}
+
+var _regimePollInterval = null;
 
 function startRegimePolling(intervalMs) {
     intervalMs = intervalMs || 5000;
@@ -2642,7 +3726,17 @@ function startRegimePolling(intervalMs) {
                 .then(r => r.json())
                 .then(d => {
                     const s = d.mechanism && d.mechanism.last;
-                    if (s && s.regime) updateRegimeDisplay(s.regime, s.epistemic_u);
+                    if (s) {
+                        const volProb = s.vol_expansion_prob ?? s.beliefs?.HIGH_VOLATILITY ?? s.regime;
+                        const u = s.epistemic_u ?? s.epistemic_uncertainty_u;
+                        updateExpansionBadge(volProb, u);
+                        // Push to EDL sub-pane bar-by-bar (replay)
+                        const chart = getChartInstance();
+                        const idx = chart && chart.bars ? chart.bars.length - 1 : 0;
+                        // Use last bar index from replay if available
+                        const barIdx = (d.bars && d.bars.length) ? d.bars.length - 1 : idx;
+                        window.pushEDLToChart(barIdx, u, typeof volProb === 'number' ? volProb : (s.beliefs?.HIGH_VOLATILITY ?? 0));
+                    }
                 })
                 .catch(() => {});
             return;
@@ -2655,7 +3749,16 @@ function startRegimePolling(intervalMs) {
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    updateRegimeDisplay(data.predicted_regime, data.epistemic_uncertainty_u);
+                    const volProb = data.vol_expansion_prob ?? data.beliefs?.HIGH_VOLATILITY ?? data.predicted_regime;
+                    const u = data.epistemic_uncertainty_u;
+                    const kl = data.bayesian_kl_drift ?? 0.0;
+                    updateExpansionBadge(volProb, u, kl);
+                    // Push to EDL sub-pane (live)
+                    const chartLive = getChartInstance();
+                    if (chartLive && chartLive.indicators.indicators.some(i => i.type === 'edl')) {
+                        const lastIdx = chartLive.bars ? chartLive.bars.length - 1 : 0;
+                        window.pushEDLToChart(lastIdx, u, typeof volProb === 'number' ? volProb : (data.beliefs?.HIGH_VOLATILITY ?? 0));
+                    }
                 }
             })
             .catch(() => {});
@@ -2669,6 +3772,8 @@ function startRegimePolling(intervalMs) {
 }
 
 window.updateRegimeDisplay = updateRegimeDisplay;
+window.updateExpansionBadge = updateExpansionBadge;
+window.updateRegimeBadge = updateExpansionBadge; // legacy alias for WebSocket handler
 window.startRegimePolling = startRegimePolling;
 
 // ============================================================================
@@ -2766,7 +3871,7 @@ window.GateUI = {
         }
         el.innerHTML = entries.map(e => {
             const meta = e.meta || {};
-            const tag = e.state === 'disarmed' && meta.unguarded ? ' ⚠' : '';
+            const tag = e.state === 'disarmed' && meta.unguarded ? ' [DISARMED]' : '';
             return `<div class="audit-row">
                 <span class="audit-event">${e.event || e.ts ? (e.ts || '').slice(11, 19) : ''}</span>
                 <span class="audit-result">${e.event || ''}: ${e.result || ''}${tag}</span>
@@ -3004,7 +4109,7 @@ window.MechanismUI = {
         ctx.closePath(); ctx.fill();
 
         // price line
-        ctx.strokeStyle = '#4ecdc4'; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 1.5;
         ctx.beginPath();
         recent.forEach((r, i) => i === 0 ? ctx.moveTo(X(i), Y(r.price)) : ctx.lineTo(X(i), Y(r.price)));
         ctx.stroke();
@@ -3086,6 +4191,92 @@ window.switchRightTab = function (tabId) {
 };
 
 (function bootMonitors() {
-    if (!document.getElementById('tab-content-monitors')) return;
-    MechanismUI.init();
+    if (document.getElementById('tab-content-monitors')) {
+        MechanismUI.init();
+    }
+    // Initial fetch of account and positions
+    if (typeof updatePositionsTable === 'function') updatePositionsTable();
+    if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
 })();
+
+window.updatePositionsTable = updatePositionsTable;
+window.updateAccountFromBroker = updateAccountFromBroker;
+window.quickClosePosition = quickClosePosition;
+
+// Auto-sync active positions and account balance with MT5 every 3 seconds
+setInterval(() => {
+    if (typeof updatePositionsTable === 'function') updatePositionsTable();
+    if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
+}, 3000);
+
+// Auto-reconcile live chart candles with MT5 bridge every 15 seconds
+setInterval(() => {
+    const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+    if (chart && !chart.replayActive && (!window.isBacktestMode || !window.isBacktestMode())) {
+        if (typeof chart.fetchHistoricalData === 'function') {
+            chart.fetchHistoricalData();
+        }
+    }
+}, 15000);
+
+// Auto-recover chart and state when switching back to tab from another application / tab
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        if (typeof updatePositionsTable === 'function') updatePositionsTable();
+        if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
+        if (window._regimePollNow) window._regimePollNow();
+        if (typeof updateIndicatorLegend === 'function') updateIndicatorLegend();
+        const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+        if (chart) {
+            if (!chart.replayActive && (!window.isBacktestMode || !window.isBacktestMode())) {
+                if (typeof chart.fetchHistoricalData === 'function') {
+                    chart.fetchHistoricalData();
+                }
+            }
+            chart.fitToScreen();
+            chart.draw();
+        }
+    }
+});
+
+// ============================================================================
+// Live Regional Clock Display (User System / Region Timezone)
+// ============================================================================
+let _useLocalTime = true;
+
+function updateLiveClock() {
+    const clockEl = document.getElementById('tv-live-clock');
+    if (!clockEl) return;
+    const now = new Date();
+    if (_useLocalTime) {
+        const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        let tzName = '';
+        try {
+            const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(now);
+            const tzPart = parts.find(p => p.type === 'timeZoneName');
+            if (tzPart) tzName = tzPart.value;
+        } catch(e) {}
+        if (!tzName) {
+            const offsetMin = -now.getTimezoneOffset();
+            const sign = offsetMin >= 0 ? '+' : '-';
+            const absMin = Math.abs(offsetMin);
+            const hrs = String(Math.floor(absMin / 60)).padStart(2, '0');
+            const mins = String(absMin % 60).padStart(2, '0');
+            tzName = `UTC${sign}${hrs}:${mins}`;
+        }
+        clockEl.textContent = `${timeStr} ${tzName}`.trim();
+    } else {
+        const pad = n => String(n).padStart(2, '0');
+        const utcStr = `${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())} UTC`;
+        clockEl.textContent = utcStr;
+    }
+}
+
+window.toggleClockTimezone = function() {
+    _useLocalTime = !_useLocalTime;
+    updateLiveClock();
+};
+
+setInterval(updateLiveClock, 1000);
+updateLiveClock();
+

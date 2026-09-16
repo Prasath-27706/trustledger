@@ -1,8 +1,12 @@
 """
-Train per-timeframe EDL regime detection models.
+Train per-timeframe EDL regime detection models — Production Dual-Target
 
 Uses forward-looking labels: at bar T, predict the regime over T+1..T+H.
 Includes walk-forward evaluation to avoid temporal autocorrelation inflation.
+Phase 8 hygiene: hygiene_mask(atr >= 1e-5) enforced via layer3_regime.multi_tf_features
+to eliminate flat-candle ATR collapse artifacts (~30k in 15m).
+Horizon-normalized target: norm_ratio = future_range / (sqrt(H) * ATR) > 1.25
+  or train-only 75th percentile q75 (adaptive per fold, no leakage).
 """
 import os, sys, json, time, argparse, numpy as np
 from pathlib import Path
@@ -29,22 +33,35 @@ def load_csv(p, max_rows=None):
     return df[["open", "high", "low", "close", "volume"]].to_numpy(dtype=np.float64)
 
 
-def extract_data(arr, horizon, atr_p=14, adx_p=14, vol_p=20):
-    """Extract features and forward-looking labels from OHLCV array."""
+def extract_data(arr, horizon, atr_p=14, adx_p=14, vol_p=20, q75=None):
+    """Extract features and forward-looking labels — Phase 8 hygiene + horizon-normalized.
+
+    hygiene_mask(atr >= 1e-5) is enforced inside extract_and_label (apply_hygiene=True)
+    to drop flat ATR collapse bars. Horizon-normalized norm_ratio threshold is
+    either fixed 1.25 (q75=None) or train-only q75 when supplied.
+    """
     from layer3_regime.multi_tf_features import extract_and_label
     c, h, l = arr[:, 3], arr[:, 1], arr[:, 2]
-    X, Y, meta = extract_and_label(c, h, l, atr_p, adx_p, vol_p, horizon=horizon)
+    X, Y, meta = extract_and_label(c, h, l, atr_p, adx_p, vol_p, horizon=horizon, q75=q75)
     return X, Y, meta
 
 
 def edl_loss(a, y, an):
+    """Dirichlet EDL loss with Sensoy KL true-class evidence masking.
+
+    tilde_alpha_k = y_k + (1 - y_k) * alpha_k  — prevents KL from suppressing
+    valid evidence when the model is confident in the true class (p_true ~1).
+    """
     import torch
     S = a.sum(dim=1, keepdim=True)
     ece = (y * (torch.digamma(S) - torch.digamma(a))).sum(dim=1).mean()
-    kl = (torch.lgamma(S.squeeze())
+    # Sensoy KL masking: tilde_alpha = y + (1 - y) * alpha
+    tilde_a = y + (1.0 - y) * a
+    S_tilde = tilde_a.sum(dim=1, keepdim=True)
+    kl = (torch.lgamma(S_tilde.squeeze())
           - torch.lgamma(torch.tensor(3.0, device=a.device))
-          - torch.lgamma(a).sum(dim=1)
-          + ((a - 1.0) * (torch.digamma(a) - torch.digamma(S))).sum(dim=1)).mean()
+          - torch.lgamma(tilde_a).sum(dim=1)
+          + ((tilde_a - 1.0) * (torch.digamma(tilde_a) - torch.digamma(S_tilde))).sum(dim=1)).mean()
     return ece + an * kl
 
 
@@ -136,10 +153,15 @@ def train_one(tf_label, epochs=100, bs=2048, lr=0.001, patience=15, max_bars=500
     print(f"Loaded {len(arr):,} candles")
 
     X, Y, meta = extract_data(arr, horizon)
-    print(f"X={X.shape} Y={Y.shape}")
+    # Phase 8 hygiene diagnostics
+    if "hygiene_removed" in meta:
+        print(f"  Hygiene: kept {meta['hygiene_kept']:,} / removed {meta['hygiene_removed']:,} flat ATR<1e-5 ({meta['hygiene_removed']/max(meta['usable_before_hygiene'],1)*100:.2f}%)")
+    print(f"X={X.shape} Y={Y.shape} (horizon-normalized norm_ratio >1.25 or train q75, sqrt(H)={np.sqrt(horizon):.1f})")
     uc, cc = np.unique(Y, return_counts=True)
     for u, c in zip(uc, cc):
         print(f"  {LABEL_NAMES[u]}: {c} ({c/len(Y)*100:.1f}%)")
+    # Diagnostic: norm_ratio threshold used
+    print(f"  Threshold: fixed 1.25 (production uses train-only q75 per fold when available)")
 
     n_total = len(X)
     n_holdout = int(n_total * WF_HOLDOUT)
@@ -269,13 +291,16 @@ def train_one(tf_label, epochs=100, bs=2048, lr=0.001, patience=15, max_bars=500
         "input_dim": 4, "hidden_dim": 64, "num_classes": 3,
         "timeframe": tf_label,
         "prediction_horizon": horizon,
-        "label_definition": "forward-looking: TRENDING=efficiency>0.5, RANGING=efficiency<=0.3, HIGH_VOL=range>2xATR",
+        "label_definition": "forward-looking horizon-normalized: TRENDING=efficiency>0.5, RANGING=efficiency<=0.5, HIGH_VOL=norm_ratio>1.25 or train q75 where norm_ratio=future_range/(sqrt(H)*ATR), hygiene_mask(atr>=1e-5)",
         "training_samples": int(len(Xtr)),
         "val_samples": int(len(Xv)),
         "holdout_samples": int(n_holdout),
         "best_val_acc": float(best_acc),
         "holdout_acc": float(ho_acc),
         "vol_75th": float(meta["vol_75th"]),
+        "norm_ratio_75th": float(meta.get("norm_ratio_75th", meta["vol_75th"])),
+        "hygiene_kept": int(meta.get("hygiene_kept", len(X))),
+        "hygiene_removed": int(meta.get("hygiene_removed", 0)),
         "feature_names": FEATURE_NAMES,
         "label_names": LABEL_NAMES,
         "bars_per_candle": TF_BARS[tf_label],

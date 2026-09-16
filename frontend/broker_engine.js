@@ -200,21 +200,49 @@ class MT5Broker extends BaseBrokerAdapter {
 
     async submitOrder(order) {
         try {
-            const data = await this._fetch('/order', {
+            const gate = (typeof window !== 'undefined' && typeof window.checkTradeRefusalGate === 'function')
+                ? window.checkTradeRefusalGate()
+                : { approved: true };
+
+            if (!gate.approved) {
+                return {
+                    status: 'refused',
+                    message: gate.reason,
+                    refusal_reason: gate.reason
+                };
+            }
+
+            const u = gate.uncertainty || 0.0;
+            const expDetected = gate.expansion === 'DETECTED';
+
+            const res = await fetch('http://localhost:8000/api/v1/gate/order', {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    account_id: this._creds?.account || 'main',
+                    account_id: this._creds?.account || 'acc_1',
                     symbol: order.symbol,
                     side: order.side,
                     volume: order.volume,
                     stop_loss: order.stopLoss,
                     take_profit: order.takeProfit,
+                    snapshot: {
+                        strategy_id: "live_panel",
+                        symbol: order.symbol,
+                        epistemic_uncertainty: u,
+                        expansion: expDetected ? "DETECTED" : "LOW",
+                        vol_expansion_detected: expDetected,
+                        regime: expDetected ? "high_volatility" : "ranging",
+                        approved: gate.approved,
+                        refusal_reason: gate.reason || null
+                    }
                 })
             });
-            if (data.status === 'success') {
+            const data = await res.json();
+            if (data.status === 'success' || data.approved) {
                 this._emit('orderFilled', { ticket: data.ticket, fillPrice: data.fill_price || 0 });
+                return { ...data, status: 'success', order_id: data.ticket };
             }
-            return { ...data, order_id: data.ticket };
+            return { status: 'refused', message: data.reason || data.detail || 'Gate Refused', ...data };
         } catch (err) {
             return { status: 'error', message: err.message };
         }

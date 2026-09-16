@@ -9,3 +9,32 @@
 {"ts": 1787125530.0555863, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "XAUUSD", "side": "BUY", "volume": 0.1}}
 {"ts": 1787125537.4685876, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "XAUUSD", "side": "SELL", "volume": 0.1}}
 {"ts": 1787675870.3839097, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788231495.6615083, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788231720.5697298, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788272782.3011358, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788272785.3408763, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1788272788.7496727, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788272802.9459684, "event": "order_refused", "result": "NO_MECHANISM_SNAPSHOT", "state_after": "armed", "meta": {"account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788273770.2256207, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.01}}
+{"ts": 1788273985.6251943, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788273993.4059076, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788273995.1929085, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788274002.1230943, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788274004.9691477, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788274005.8949957, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1788274006.9269686, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788275217.5449018, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788275696.9444888, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788275746.4004676, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788277374.5346131, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788277379.825272, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1788277389.1921406, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788277484.3941827, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1788277496.224162, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788314988.170453, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788317616.2561233, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "SELL", "volume": 0.1}}
+{"ts": 1788317977.0812526, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788411880.5423124, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD", "side": "BUY", "volume": 0.1}}
+{"ts": 1788507453.1482773, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.1}}
+{"ts": 1788507463.8081942, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "EURUSD.m", "side": "BUY", "volume": 0.1}}
+{"ts": 1788946311.548425, "event": "order_dispatched", "result": "APPROVED", "state_after": "armed", "meta": {"unguarded": false, "account_id": "acc_1", "symbol": "AUDCHF.m", "side": "BUY", "volume": 0.1}}

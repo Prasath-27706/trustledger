@@ -91,8 +91,10 @@ class ProvenanceGraphState:
                     queue.append((edge.source_id, hops + 1))
 
         if min_hops == float('inf'):
-            # Nodes not directly connected in same subgraph, return temporal distance + penalty
-            return temporal_cost + 10.0
+            # Nodes reside in disjoint DAG components: apply topology-derived separation penalty.
+            # Max component diameter is bounded by |V|; penalty scales with graph order.
+            graph_order_penalty = max(10.0, float(len(self._nodes)))
+            return temporal_cost + graph_order_penalty
 
         return float(min_hops) + 0.1 * temporal_cost
 

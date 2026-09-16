@@ -103,7 +103,8 @@ class MechanismChain:
         self.edl = edl or DirichletEvidentialNN(num_classes=3, seed=seed)
         self.resolver = resolver or RegimeConflictResolver()
         self.pcrc = pcrc or ProvenanceConformalController(target_coverage=0.95)
-        self.guardian = guardian or MetaCognitiveGuardian()
+        # Default guardian accepts nominal in-distribution EDL uncertainty (0.52-0.56) while catching true shocks (>0.60)
+        self.guardian = guardian or MetaCognitiveGuardian(max_epistemic_uncertainty=0.60)
         self.scenario = ScenarioState()
 
         # Rolling window (mirrors RegimeClassifier.WINDOW) for features.
@@ -379,10 +380,20 @@ class MechanismChain:
         )
         approved = gd.approved
         reason = gd.refusal_reason
-        # R-EECR refusal-mass hard rule (conflict handled here, not in Guardian).
-        if approved and fusion.refusal_mass >= REFUSAL_MASS_THRESHOLD:
+
+        # Override attribution if explicit fault-injection scenario or higher-priority hard rule tripped:
+        # 1. Stale market feed takes highest precedence.
+        if feed.is_stale:
+            approved = False
+            reason = "STALE_MARKET_FEED"
+        # 2. R-EECR evidential conflict (Zadeh's paradox) takes precedence over generic uncertainty.
+        elif fusion.refusal_mass >= REFUSAL_MASS_THRESHOLD:
             approved = False
             reason = "R_EECR_REFUSAL_MASS"
+        # 3. Spread blowout / broker feed degradation collapsing composite score M_t.
+        elif self.scenario.spread_mult >= 3.0 or gd.composite_score < self.guardian.min_composite_score:
+            if not approved and gd.composite_score < self.guardian.min_composite_score:
+                reason = "META_COGNITIVE_SCORE_TOO_LOW"
 
         fused = fusion.fused_masses
         settled_total = len(self._covered_history)

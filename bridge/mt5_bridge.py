@@ -78,7 +78,17 @@ async def lifespan(app: FastAPI):
         logger.info("Disconnected from MT5 terminal.")
 
 
+from fastapi.middleware.cors import CORSMiddleware
+
 app = FastAPI(title="TrustLedger MT5 REST Bridge", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
@@ -208,7 +218,7 @@ class ConnectPayload(BaseModel):
 
 
 class OrderPayload(BaseModel):
-    account_id: str
+    account_id: Optional[str] = "acc_1"
     symbol: str
     side: str  # BUY | SELL
     volume: float
@@ -309,6 +319,50 @@ def get_account(account_id: str):
         "daily_pnl": daily_pnl,
         "open_positions": open_positions
     }
+
+
+@app.get("/positions")
+def get_positions(account_id: str = "acc_1"):
+    """
+    Returns list of detailed open position records from MT5 or mock engine.
+    """
+    if not MT5_AVAILABLE:
+        positions = []
+        for sym, vol in _mock_positions.items():
+            if vol != 0:
+                positions.append({
+                    "ticket": 998801,
+                    "symbol": sym,
+                    "side": "BUY" if vol > 0 else "SELL",
+                    "volume": abs(vol),
+                    "entryPrice": 1.15920,
+                    "floatingPnl": 0.0,
+                    "sl": 0.0,
+                    "tp": 0.0
+                })
+        return {"status": "success", "positions": positions}
+
+    if not _ensure_mt5():
+        return {"status": "success", "positions": []}
+
+    raw_positions = mt5.positions_get()
+    if not raw_positions:
+        return {"status": "success", "positions": []}
+
+    result = []
+    for p in raw_positions:
+        side = "BUY" if p.type == mt5.ORDER_TYPE_BUY else "SELL"
+        result.append({
+            "ticket": int(p.ticket),
+            "symbol": p.symbol,
+            "side": side,
+            "volume": float(p.volume),
+            "entryPrice": float(p.price_open),
+            "floatingPnl": float(p.profit),
+            "sl": float(p.sl),
+            "tp": float(p.tp)
+        })
+    return {"status": "success", "positions": result}
 
 
 def _resolve_fill_mode(symbol: str) -> int:
@@ -557,16 +611,38 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
             'NDQ': '^IXIC'
         }
         tf_map = {
+            '1s': ('1m', '1d'),
+            '5s': ('1m', '1d'),
+            '10s': ('1m', '1d'),
+            '15s': ('1m', '1d'),
+            '30s': ('1m', '1d'),
+            '45s': ('1m', '1d'),
             '1m': ('1m', '5d'),
+            '2m': ('2m', '5d'),
+            '3m': ('1m', '5d'),
             '5m': ('5m', '5d'),
+            '10m': ('5m', '5d'),
             '15m': ('15m', '1mo'),
+            '30m': ('30m', '1mo'),
+            '45m': ('15m', '1mo'),
             '1H': ('1h', '1mo'),
             '1h': ('1h', '1mo'),
+            '2h': ('1h', '2mo'),
+            '3h': ('1h', '3mo'),
             '4H': ('60m', '3mo'),
             '4h': ('60m', '3mo'),
             'D': ('1d', '1y'),
             '1D': ('1d', '1y'),
-            '1d': ('1d', '1y')
+            '1d': ('1d', '1y'),
+            '1w': ('1wk', '2y'),
+            '1W': ('1wk', '2y'),
+            'W': ('1wk', '2y'),
+            '1mo': ('1mo', '5y'),
+            '1M': ('1mo', '5y'),
+            'M': ('1mo', '5y'),
+            '3mo': ('1mo', '5y'),
+            '6mo': ('1mo', '5y'),
+            '12mo': ('1mo', '5y'),
         }
         yf_symbol = sym_map.get(symbol.upper(), f'{symbol.upper()}=X')
         interval, rng = tf_map.get(timeframe, ('1m', '1d'))
@@ -589,13 +665,19 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
                     o, h, l, c, v = opens[i], highs[i], lows[i], closes[i], volumes[i]
                     if None in (o, h, l, c):
                         continue
+                    o_val, h_val, l_val, c_val = float(o), float(h), float(l), float(c)
+                    if h_val <= l_val or (h_val == o_val and l_val == o_val):
+                        spread = 0.00008 if o_val < 10 else 0.08
+                        h_val = max(h_val, max(o_val, c_val) + spread / 2)
+                        l_val = min(l_val, min(o_val, c_val) - spread / 2)
+
                     dt = datetime.fromtimestamp(timestamps[i], tz=timezone.utc)
                     bars.append({
                         "timestamp": dt.strftime("%Y-%m-%d %H:%M:%S"),
-                        "open": round(float(o), 5 if o < 10 else 2),
-                        "high": round(float(h), 5 if h < 10 else 2),
-                        "low": round(float(l), 5 if l < 10 else 2),
-                        "close": round(float(c), 5 if c < 10 else 2),
+                        "open": round(o_val, 5 if o_val < 10 else 2),
+                        "high": round(h_val, 5 if h_val < 10 else 2),
+                        "low": round(l_val, 5 if l_val < 10 else 2),
+                        "close": round(c_val, 5 if c_val < 10 else 2),
                         "volume": int(v or 100)
                     })
                 if bars:
@@ -612,17 +694,38 @@ def get_history(symbol: str, timeframe: str = "1m", count: int = 1000):
 
     # Map timeframe string to MT5 timeframe constants
     tf_map = {
-        "1m": mt5.TIMEFRAME_M1,
-        "5m": mt5.TIMEFRAME_M5,
-        "15m": mt5.TIMEFRAME_M15,
-        "1H": mt5.TIMEFRAME_H1,
-        "4H": mt5.TIMEFRAME_H4,
-        "D": mt5.TIMEFRAME_D1,
-        "1D": mt5.TIMEFRAME_D1,
-        "1d": mt5.TIMEFRAME_D1,
+        "1m": getattr(mt5, "TIMEFRAME_M1", 1),
+        "2m": getattr(mt5, "TIMEFRAME_M2", getattr(mt5, "TIMEFRAME_M1", 1)),
+        "3m": getattr(mt5, "TIMEFRAME_M3", getattr(mt5, "TIMEFRAME_M1", 1)),
+        "4m": getattr(mt5, "TIMEFRAME_M4", getattr(mt5, "TIMEFRAME_M1", 1)),
+        "5m": getattr(mt5, "TIMEFRAME_M5", 5),
+        "6m": getattr(mt5, "TIMEFRAME_M6", getattr(mt5, "TIMEFRAME_M5", 5)),
+        "10m": getattr(mt5, "TIMEFRAME_M10", getattr(mt5, "TIMEFRAME_M5", 5)),
+        "12m": getattr(mt5, "TIMEFRAME_M12", getattr(mt5, "TIMEFRAME_M5", 5)),
+        "15m": getattr(mt5, "TIMEFRAME_M15", 15),
+        "20m": getattr(mt5, "TIMEFRAME_M20", getattr(mt5, "TIMEFRAME_M15", 15)),
+        "30m": getattr(mt5, "TIMEFRAME_M30", getattr(mt5, "TIMEFRAME_M15", 15)),
+        "1h": getattr(mt5, "TIMEFRAME_H1", 16385),
+        "1H": getattr(mt5, "TIMEFRAME_H1", 16385),
+        "2h": getattr(mt5, "TIMEFRAME_H2", getattr(mt5, "TIMEFRAME_H1", 16385)),
+        "3h": getattr(mt5, "TIMEFRAME_H3", getattr(mt5, "TIMEFRAME_H1", 16385)),
+        "4h": getattr(mt5, "TIMEFRAME_H4", 16388),
+        "4H": getattr(mt5, "TIMEFRAME_H4", 16388),
+        "6h": getattr(mt5, "TIMEFRAME_H6", getattr(mt5, "TIMEFRAME_H4", 16388)),
+        "8h": getattr(mt5, "TIMEFRAME_H8", getattr(mt5, "TIMEFRAME_H4", 16388)),
+        "12h": getattr(mt5, "TIMEFRAME_H12", getattr(mt5, "TIMEFRAME_H4", 16388)),
+        "D": getattr(mt5, "TIMEFRAME_D1", 16408),
+        "1D": getattr(mt5, "TIMEFRAME_D1", 16408),
+        "1d": getattr(mt5, "TIMEFRAME_D1", 16408),
+        "1w": getattr(mt5, "TIMEFRAME_W1", 32769),
+        "1W": getattr(mt5, "TIMEFRAME_W1", 32769),
+        "W": getattr(mt5, "TIMEFRAME_W1", 32769),
+        "1mo": getattr(mt5, "TIMEFRAME_MN1", 49153),
+        "1M": getattr(mt5, "TIMEFRAME_MN1", 49153),
+        "M": getattr(mt5, "TIMEFRAME_MN1", 49153),
     }
     
-    mt5_tf = tf_map.get(timeframe, mt5.TIMEFRAME_M1)
+    mt5_tf = tf_map.get(timeframe, getattr(mt5, "TIMEFRAME_M1", 1))
 
     # Ensure the symbol is in the Market Watch so copy_rates succeeds.
     symbol = resolve_symbol(symbol)

@@ -64,16 +64,16 @@ class PaneState {
 
 // --- Workspace ---
 class Workspace {
-    constructor(name) {
+    constructor(name, symbol = DEFAULT_SYMBOL) {
         this.id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15);
-        this.name = name || 'Untitled';
+        this.name = name || symbol || DEFAULT_SYMBOL;
         this.layoutMode = 'single';
-        this.panes = this._createPanesForMode('single');
+        this.panes = this._createPanesForMode('single', symbol);
         this.createdAt = Date.now();
         this.modifiedAt = Date.now();
     }
 
-    _createPanesForMode(mode) {
+    _createPanesForMode(mode, symbol = DEFAULT_SYMBOL) {
         const config = LAYOUT_MODES[mode];
         if (!config) return [new PaneState('pane_main', 0, 0)];
 
@@ -83,6 +83,7 @@ class Workspace {
             for (let c = 0; c < config.cols; c++) {
                 const pid = `pane_${idx}`;
                 const pane = new PaneState(pid, r, c);
+                pane.symbol = symbol || DEFAULT_SYMBOL;
                 pane.position.widthRatio = 1 / config.cols;
                 pane.position.heightRatio = 1 / config.rows;
                 panes.push(pane);
@@ -188,7 +189,7 @@ class WorkspaceManager {
 
         // If no workspaces, create default
         if (this.workspaces.length === 0) {
-            this.createWorkspace('Main Chart');
+            this.createWorkspace('EURUSD', 'EURUSD');
         }
 
         // Start auto-save
@@ -203,10 +204,11 @@ class WorkspaceManager {
     }
 
     // --- CRUD ---
-    createWorkspace(name) {
+    createWorkspace(name, symbol = null) {
         if (this.workspaces.length >= MAX_WORKSPACES) return null;
 
-        const ws = new Workspace(name);
+        const sym = symbol || (name && name !== 'Main Chart' && name !== 'Untitled' ? name : DEFAULT_SYMBOL);
+        const ws = new Workspace(name || sym, sym);
         this.workspaces.push(ws);
         this.activeWorkspaceId = ws.id;
         this._emit('created', { workspace: ws });
@@ -227,7 +229,21 @@ class WorkspaceManager {
         const ws = this.workspaces.find(w => w.id === workspaceId);
         if (!ws) return;
         ws.rename(name);
+        if (ws.panes && ws.panes[0]) {
+            ws.panes[0].symbol = name;
+        }
         this._emit('renamed', { workspaceId: ws.id, name });
+    }
+
+    updateActiveWorkspaceSymbol(symbol) {
+        const ws = this.getActiveWorkspace();
+        if (!ws) return;
+        ws.name = symbol;
+        if (ws.panes && ws.panes.length > 0) {
+            ws.panes[0].symbol = symbol;
+        }
+        this.modifiedAt = Date.now();
+        this._emit('tabUpdated', { workspaceId: ws.id, symbol });
     }
 
     closeWorkspace(workspaceId) {
@@ -242,6 +258,21 @@ class WorkspaceManager {
             const newIdx = Math.min(idx, this.workspaces.length - 1);
             this.activeWorkspaceId = this.workspaces[newIdx].id;
             this._emit('activated', { workspaceId: this.activeWorkspaceId });
+
+            const activeWs = this.getActiveWorkspace();
+            if (activeWs) {
+                const targetSym = activeWs.panes[0]?.symbol || activeWs.name || 'EURUSD';
+                const dropdown = document.getElementById('symbol-dropdown');
+                const input = document.getElementById('symbol-input');
+                if (dropdown) dropdown.value = targetSym;
+                if (input) input.value = targetSym;
+                const title = document.getElementById('chart-title-asset');
+                if (title) title.textContent = targetSym;
+
+                if (window.orderFlowChartInstance && typeof window.orderFlowChartInstance.setInstrument === 'function') {
+                    window.orderFlowChartInstance.setInstrument(targetSym);
+                }
+            }
         }
 
         this._emit('closed', { workspaceId });
@@ -304,6 +335,9 @@ class WorkspaceManager {
             this.workspaces = data.workspaces.map(wd => {
                 const ws = new Workspace();
                 ws.deserialize(wd);
+                if (ws.name === 'Main Chart' || ws.name === 'Untitled') {
+                    ws.name = (ws.panes && ws.panes[0] && ws.panes[0].symbol) ? ws.panes[0].symbol : 'EURUSD';
+                }
                 return ws;
             });
 
@@ -374,11 +408,22 @@ class WorkspaceUIBridge {
             case 'created':
             case 'activated':
             case 'layoutChanged':
-            case 'paneUpdated':
                 this.render();
                 break;
+            case 'tabUpdated':
             case 'renamed':
                 this.renderTabs();
+                break;
+            case 'paneUpdated':
+                this.renderTabs();
+                if (data && data.paneId) {
+                    const paneEl = this.layoutContainerEl?.querySelector(`[data-pane-id="${data.paneId}"]`);
+                    const lbl = paneEl?.querySelector('.pane-symbol-label');
+                    const pane = this.manager.getActiveWorkspace()?.getPane(data.paneId);
+                    if (lbl && pane) {
+                        lbl.textContent = `${pane.symbol} · ${pane.timeframe}`;
+                    }
+                }
                 break;
             case 'closed':
                 this.render();
@@ -398,13 +443,47 @@ class WorkspaceUIBridge {
         this.tabBarEl.innerHTML = '';
 
         this.manager.workspaces.forEach(w => {
+            const isActive = (w.id === this.manager.activeWorkspaceId);
             const tab = document.createElement('div');
-            tab.className = `workspace-tab ${w.id === this.manager.activeWorkspaceId ? 'active' : ''}`;
+            tab.className = `workspace-tab ${isActive ? 'active' : ''}`;
             tab.setAttribute('data-workspace-id', w.id);
+
+            const mainPane = w.panes && w.panes[0] ? w.panes[0] : null;
+            let sym = (mainPane && mainPane.symbol) ? mainPane.symbol : (w.name || 'EURUSD');
+
+            // If this tab is currently active and the chart instance has a symbol, ensure perfect sync
+            const chart = window.orderFlowChartInstance;
+            if (isActive && chart && chart.symbol) {
+                sym = chart.symbol;
+                if (mainPane) mainPane.symbol = sym;
+                w.name = sym;
+            }
+
+            // Format TradingView tab header: Symbol, Price, Net Change
+            let lastPriceStr = '';
+            let changeStr = '';
+            let isPos = true;
+
+            if (chart && chart.bars && chart.bars.length > 0 && (chart.symbol === sym || isActive)) {
+                const lastBar = chart.bars[chart.bars.length - 1];
+                const digits = typeof chart.priceDigits === 'function' ? chart.priceDigits() : (sym.includes('JPY') ? 3 : (sym.includes('XAU') ? 2 : 5));
+                const closeVal = Number(lastBar.close);
+                const openVal = Number(lastBar.open);
+                lastPriceStr = closeVal.toFixed(digits);
+                const chg = closeVal - openVal;
+                const pct = openVal ? (chg / openVal) * 100 : 0;
+                isPos = chg >= 0;
+                changeStr = `${isPos ? '+' : ''}${pct.toFixed(2)}%`;
+            }
 
             const label = document.createElement('span');
             label.className = 'workspace-tab-label';
-            label.textContent = w.name;
+            label.innerHTML = `
+                <span class="tab-icon">📈</span>
+                <span class="tab-symbol" id="tab-symbol-${w.id}">${sym}</span>
+                <span class="tab-price" id="tab-price-${w.id}">${lastPriceStr}</span>
+                <span class="tab-change ${isPos ? 'pos' : 'neg'}" id="tab-chg-${w.id}">${changeStr}</span>
+            `;
             label.addEventListener('dblclick', (e) => {
                 e.stopPropagation();
                 this._startRename(tab, w);
@@ -413,7 +492,7 @@ class WorkspaceUIBridge {
             const closeBtn = document.createElement('span');
             closeBtn.className = 'workspace-tab-close';
             closeBtn.textContent = '×';
-            closeBtn.title = 'Close workspace';
+            closeBtn.title = 'Close tab';
             closeBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.manager.closeWorkspace(w.id);
@@ -421,21 +500,90 @@ class WorkspaceUIBridge {
 
             tab.appendChild(label);
             tab.appendChild(closeBtn);
-            tab.addEventListener('click', () => this.manager.switchWorkspace(w.id));
+            tab.addEventListener('click', () => {
+                if (this.manager.activeWorkspaceId !== w.id) {
+                    this.manager.switchWorkspace(w.id);
+                }
+                const activePane = w.panes && w.panes[0] ? w.panes[0] : null;
+                const targetSym = (activePane && activePane.symbol) ? activePane.symbol : (w.name || 'EURUSD');
+
+                const dropdown = document.getElementById('symbol-dropdown');
+                const input = document.getElementById('symbol-input');
+                if (dropdown) dropdown.value = targetSym;
+                if (input) input.value = targetSym;
+                const title = document.getElementById('chart-title-asset');
+                if (title) title.textContent = targetSym;
+
+                const activeChart = window.orderFlowChartInstance;
+                if (activeChart && typeof activeChart.setInstrument === 'function') {
+                    if (activeChart.symbol !== targetSym) {
+                        activeChart.setInstrument(targetSym);
+                    }
+                }
+            });
 
             this.tabBarEl.appendChild(tab);
         });
 
-        // Add new workspace button
+        // Add new asset workspace tab button (+)
         const addBtn = document.createElement('div');
-        addBtn.className = 'workspace-tab workspace-tab-add';
+        addBtn.className = 'workspace-tab-add';
         addBtn.textContent = '+';
-        addBtn.title = 'New Workspace';
+        addBtn.title = 'New Asset Tab';
         addBtn.addEventListener('click', () => {
-            const count = this.manager.workspaces.length + 1;
-            this.manager.createWorkspace(`Chart ${count}`);
+            const availableSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'SPX500', 'NAS100', 'AUDUSD', 'USDCAD'];
+            const existingSyms = this.manager.workspaces.map(w => w.panes[0]?.symbol || w.name);
+            const nextSym = availableSymbols.find(s => !existingSyms.includes(s)) || `EURUSD`;
+            const newWs = this.manager.createWorkspace(nextSym, nextSym);
+            if (newWs && newWs.panes[0]) {
+                newWs.panes[0].symbol = nextSym;
+            }
+
+            const dropdown = document.getElementById('symbol-dropdown');
+            const input = document.getElementById('symbol-input');
+            if (dropdown) dropdown.value = nextSym;
+            if (input) input.value = nextSym;
+            const title = document.getElementById('chart-title-asset');
+            if (title) title.textContent = nextSym;
+
+            const chart = window.orderFlowChartInstance;
+            if (chart && typeof chart.setInstrument === 'function') {
+                chart.setInstrument(nextSym);
+            }
         });
         this.tabBarEl.appendChild(addBtn);
+    }
+
+    updateActiveTabMetrics() {
+        const ws = this.manager.getActiveWorkspace();
+        if (!ws) return;
+        const chart = window.orderFlowChartInstance;
+        if (!chart || !chart.bars || chart.bars.length === 0) return;
+
+        const sym = chart.symbol || ws.panes[0]?.symbol || 'EURUSD';
+        const symEl = document.getElementById(`tab-symbol-${ws.id}`);
+        if (symEl && symEl.textContent !== sym) {
+            symEl.textContent = sym;
+        }
+
+        const priceEl = document.getElementById(`tab-price-${ws.id}`);
+        const chgEl = document.getElementById(`tab-chg-${ws.id}`);
+
+        const lastBar = chart.bars[chart.bars.length - 1];
+        const digits = typeof chart.priceDigits === 'function' ? chart.priceDigits() : (sym.includes('JPY') ? 3 : (sym.includes('XAU') ? 2 : 5));
+        const closeVal = Number(lastBar.close);
+        const openVal = Number(lastBar.open);
+        const lastPriceStr = closeVal.toFixed(digits);
+        const chg = closeVal - openVal;
+        const pct = openVal ? (chg / openVal) * 100 : 0;
+        const isPos = chg >= 0;
+        const changeStr = `${isPos ? '+' : ''}${pct.toFixed(2)}%`;
+
+        if (priceEl) priceEl.textContent = lastPriceStr;
+        if (chgEl) {
+            chgEl.textContent = changeStr;
+            chgEl.className = `tab-change ${isPos ? 'pos' : 'neg'}`;
+        }
     }
 
     _startRename(tabEl, workspace) {
@@ -489,13 +637,22 @@ class WorkspaceUIBridge {
             paneDiv.setAttribute('data-pane-id', pane.id);
 
             // Select and highlight active chart pane on focus
-            paneDiv.addEventListener('mousedown', () => {
-                document.querySelectorAll('.chart-pane').forEach(p => p.classList.remove('active'));
-                paneDiv.classList.add('active');
-                if (window.paneChartManagerInstance) {
-                    const chart = window.paneChartManagerInstance.getChart(pane.id);
-                    if (chart) {
-                        window.orderFlowChartInstance = chart;
+            paneDiv.addEventListener('mousedown', (e) => {
+                if (e.target.closest('.chart-indicators-legend')) {
+                    return;
+                }
+                const alreadyActive = paneDiv.classList.contains('active');
+                if (!alreadyActive) {
+                    document.querySelectorAll('.chart-pane').forEach(p => p.classList.remove('active'));
+                    paneDiv.classList.add('active');
+                    if (window.paneChartManagerInstance) {
+                        const chart = window.paneChartManagerInstance.getChart(pane.id);
+                        if (chart) {
+                            window.orderFlowChartInstance = chart;
+                            if (typeof window.updateIndicatorLegend === 'function') {
+                                window.updateIndicatorLegend();
+                            }
+                        }
                     }
                 }
             });
@@ -530,6 +687,13 @@ class WorkspaceUIBridge {
             header.appendChild(tfSelector);
             paneDiv.appendChild(header);
             paneDiv.appendChild(canvas);
+
+            // Create indicator legend container for this chart pane
+            const legendDiv = document.createElement('div');
+            legendDiv.className = 'chart-indicators-legend';
+            legendDiv.addEventListener('mousedown', (e) => e.stopPropagation());
+            paneDiv.appendChild(legendDiv);
+
             this.layoutContainerEl.appendChild(paneDiv);
 
             this.paneCanvasMap.set(pane.id, canvas);
@@ -560,6 +724,13 @@ class WorkspaceUIBridge {
                     }
                 }
             });
+
+            // Re-sync persistent indicators and render TradingView-style legend
+            if (typeof window.restoreIndicatorsState === 'function') {
+                window.restoreIndicatorsState();
+            } else if (typeof window.updateIndicatorLegend === 'function') {
+                window.updateIndicatorLegend();
+            }
         }
     }
 

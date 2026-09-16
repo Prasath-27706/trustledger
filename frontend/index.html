@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="style.css?v=20260818_phase8c_v3">
+    <link rel="stylesheet" href="style.css?v=20260914_svg_v1">
 </head>
 <body class="tv-theme">
     <!-- Top TradingView Navigation Header -->
@@ -19,15 +19,15 @@
         <div class="header-left">
             <div class="logo-mark">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M2 17L12 22L22 17" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M2 12L12 17L22 12" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 17L12 22L22 17" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 12L12 17L22 12" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </div>
             
             <!-- Asset Search Dropdown -->
             <div class="symbol-search-box">
-                <span class="search-icon">🔍</span>
+                <span class="search-icon"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8" fill="none"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
                 <input type="text" id="symbol-input" value="EURUSD" readonly class="symbol-search-input" />
                 <select id="symbol-dropdown" class="symbol-select-dropdown" onchange="onSymbolSelectChange()">
                     <optgroup label="Forex Currencies">
@@ -52,39 +52,109 @@
 
             <!-- Timeframe Selector -->
             <div class="header-divider"></div>
-            <div class="tv-control-group">
-                <button class="tv-tf-btn active" onclick="switchTimeframe('1m')">1m</button>
-                <button class="tv-tf-btn" onclick="switchTimeframe('5m')">5m</button>
-                <button class="tv-tf-btn" onclick="switchTimeframe('15m')">15m</button>
-                <button class="tv-tf-btn" onclick="switchTimeframe('1H')">1H</button>
-                <button class="tv-tf-btn" onclick="switchTimeframe('4H')">4H</button>
-                <button class="tv-tf-btn" onclick="switchTimeframe('D')">D</button>
+            <div class="tv-control-group" id="tf-control-group">
+                <button class="tv-tf-btn active" data-tf="1m" onclick="switchTimeframe('1m')">1m</button>
+                <button class="tv-tf-btn" data-tf="5m" onclick="switchTimeframe('5m')">5m</button>
+                <button class="tv-tf-btn" data-tf="15m" onclick="switchTimeframe('15m')">15m</button>
+                <button class="tv-tf-btn" data-tf="1h" onclick="switchTimeframe('1h')">1h</button>
+                <button class="tv-tf-btn" data-tf="4h" onclick="switchTimeframe('4h')">4h</button>
+                <button class="tv-tf-btn" data-tf="1d" onclick="switchTimeframe('1d')">D</button>
+                <div class="ind-btn-wrap" id="tf-dropdown-wrap">
+                    <button class="tv-tf-btn tv-tf-arrow-btn" id="tf-dropdown-btn" onclick="toggleTimeframePanel(event)" title="Select Timeframe"><svg class="tv-icon" style="width:10px; height:10px;" viewBox="0 0 24 24"><polygon points="6 9 12 15 18 9" fill="currentColor"/></svg></button>
+                    <div class="timeframe-panel" id="timeframe-panel" style="display:none;">
+                        <div class="tf-panel-custom">
+                            <span class="tf-custom-icon"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+                            <input type="text" id="custom-tf-input" placeholder="Add custom interval..." onkeydown="handleCustomTfKey(event)" />
+                        </div>
+                        <div class="tf-panel-scroll">
+                            <div class="tf-section-title">TICKS</div>
+                            <div class="tf-item" data-tf="1t" onclick="selectTimeframe('1t')"><span>1 tick</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="10t" onclick="selectTimeframe('10t')"><span>10 ticks</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="100t" onclick="selectTimeframe('100t')"><span>100 ticks</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="1000t" onclick="selectTimeframe('1000t')"><span>1000 ticks</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+
+                            <div class="tf-section-title">SECONDS</div>
+                            <div class="tf-item" data-tf="1s" onclick="selectTimeframe('1s')"><span>1 second</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="5s" onclick="selectTimeframe('5s')"><span>5 seconds</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="10s" onclick="selectTimeframe('10s')"><span>10 seconds</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="15s" onclick="selectTimeframe('15s')"><span>15 seconds</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="30s" onclick="selectTimeframe('30s')"><span>30 seconds</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="45s" onclick="selectTimeframe('45s')"><span>45 seconds</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+
+                            <div class="tf-section-title">MINUTES</div>
+                            <div class="tf-item active" data-tf="1m" onclick="selectTimeframe('1m')"><span>1 minute</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+                            <div class="tf-item" data-tf="3m" onclick="selectTimeframe('3m')"><span>3 minutes</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="5m" onclick="selectTimeframe('5m')"><span>5 minutes</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+                            <div class="tf-item" data-tf="15m" onclick="selectTimeframe('15m')"><span>15 minutes</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+                            <div class="tf-item" data-tf="30m" onclick="selectTimeframe('30m')"><span>30 minutes</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="45m" onclick="selectTimeframe('45m')"><span>45 minutes</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+
+                            <div class="tf-section-title">HOURS</div>
+                            <div class="tf-item" data-tf="1h" onclick="selectTimeframe('1h')"><span>1 hour</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+                            <div class="tf-item" data-tf="2h" onclick="selectTimeframe('2h')"><span>2 hours</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="3h" onclick="selectTimeframe('3h')"><span>3 hours</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="4h" onclick="selectTimeframe('4h')"><span>4 hours</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+
+                            <div class="tf-section-title">DAYS</div>
+                            <div class="tf-item" data-tf="1d" onclick="selectTimeframe('1d')"><span>1 day</span><span class="tf-star active"><svg class="tv-icon tv-icon-sm star-svg active" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></span></div>
+                            <div class="tf-item" data-tf="1w" onclick="selectTimeframe('1w')"><span>1 week</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="1mo" onclick="selectTimeframe('1mo')"><span>1 month</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="3mo" onclick="selectTimeframe('3mo')"><span>3 months</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="6mo" onclick="selectTimeframe('6mo')"><span>6 months</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="12mo" onclick="selectTimeframe('12mo')"><span>12 months</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+
+                            <div class="tf-section-title">RANGES</div>
+                            <div class="tf-item" data-tf="1r" onclick="selectTimeframe('1r')"><span>1 range</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="10r" onclick="selectTimeframe('10r')"><span>10 ranges</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="100r" onclick="selectTimeframe('100r')"><span>100 ranges</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                            <div class="tf-item" data-tf="1000r" onclick="selectTimeframe('1000r')"><span>1000 ranges</span><span class="tf-star"><svg class="tv-icon tv-icon-sm star-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Chart Style Selector -->
             <div class="header-divider"></div>
-            <div class="tv-control-group">
-                <button class="tv-type-btn active" id="btn-type-candles" title="Japanese Candlesticks" onclick="switchChartType('candles')">🕯️</button>
-                <button class="tv-type-btn" id="btn-type-footprint" title="Order Flow Footprint" onclick="switchChartType('footprint')">📊</button>
-                <button class="tv-type-btn" id="btn-type-line" title="Line Chart" onclick="switchChartType('line')">📈</button>
+            <div class="ind-btn-wrap" id="charttype-btn-wrap">
+                <button class="tv-hdr-btn" id="hdr-type-btn" onclick="toggleChartTypePanel(event)"><span id="hdr-type-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="4" y="6" width="4" height="9" rx="0.5" fill="currentColor" stroke="none"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="14" y="8" width="4" height="9" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> <span id="hdr-type-label">Candles</span> <span class="btn-arrow"><svg class="tv-icon" style="width:10px; height:10px; margin-left:3px;" viewBox="0 0 24 24"><polygon points="6 9 12 15 18 9" fill="currentColor"/></svg></span></button>
+                <div class="charttype-panel" id="charttype-panel" style="display:none;">
+                    <div class="ind-panel-title">Chart Types</div>
+                    <div class="charttype-item active" data-type="candles" onclick="selectChartType('candles')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="4" y="6" width="4" height="9" rx="0.5" fill="currentColor" stroke="none"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="14" y="8" width="4" height="9" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> Candles</div>
+                    <div class="charttype-item" data-type="bars" onclick="selectChartType('bars')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="8" x2="7" y2="8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="15" x2="11" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="12" x2="16" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="16" x2="20" y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span> Bars</div>
+                    <div class="charttype-item" data-type="hollow" onclick="selectChartType('hollow')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="21" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><rect x="4" y="7" width="4" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><rect x="14" y="9" width="4" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> Hollow candles</div>
+                    <div class="charttype-item" data-type="volume_candles" onclick="selectChartType('volume_candles')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="14" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="5" width="4" height="6" rx="0.5" fill="currentColor"/><rect x="4" y="17" width="6" height="5" rx="0.5" fill="currentColor"/><line x1="16" y1="4" x2="16" y2="14" stroke="currentColor" stroke-width="1.4"/><rect x="14" y="7" width="4" height="5" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13" y="15" width="6" height="7" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> Volume candles</div>
+                    <div class="charttype-item" data-type="line" onclick="selectChartType('line')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 17 8 10 13 14 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span> Line</div>
+                    <div class="charttype-item" data-type="line_markers" onclick="selectChartType('line_markers')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 17 8 10 13 14 21 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="10" r="2" fill="currentColor"/><circle cx="13" cy="14" r="2" fill="currentColor"/><circle cx="21" cy="6" r="2" fill="currentColor"/></svg></span> Line with markers</div>
+                    <div class="charttype-item" data-type="step_line" onclick="selectChartType('step_line')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><polyline points="3 18 9 18 9 12 15 12 15 6 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span> Step line</div>
+                    <div class="charttype-item" data-type="area" onclick="selectChartType('area')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><path d="M3 18 L3 14 L8 9 L13 13 L21 6 L21 18 Z" fill="currentColor" opacity="0.25"/><polyline points="3 14 8 9 13 13 21 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span> Area</div>
+                    <div class="charttype-item" data-type="hlc_area" onclick="selectChartType('hlc_area')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><path d="M3 18 L7 10 L13 14 L21 6 L21 18 Z" fill="currentColor" opacity="0.15"/><path d="M3 15 L7 8 L13 11 L21 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 19 L7 14 L13 16 L21 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.6"/></svg></span> HLC area</div>
+                    <div class="charttype-item" data-type="baseline" onclick="selectChartType('baseline')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2" opacity="0.5"/><path d="M3 16 L8 12 L13 8 L18 12 L21 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span> Baseline</div>
+                    <div class="charttype-item" data-type="columns" onclick="selectChartType('columns')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="11" width="3" height="9" fill="currentColor" rx="0.5"/><rect x="8" y="5" width="3" height="15" fill="currentColor" rx="0.5"/><rect x="13" y="9" width="3" height="11" fill="currentColor" rx="0.5"/><rect x="18" y="3" width="3" height="17" fill="currentColor" rx="0.5"/></svg></span> Columns</div>
+                    <div class="charttype-item" data-type="high_low" onclick="selectChartType('high_low')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="4" x2="7" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="4" y1="4" x2="10" y2="4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="4" y1="20" x2="10" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="17" y1="7" x2="17" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="17" x2="20" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span> High-low</div>
+                    <div class="charttype-item" data-type="heikin_ashi" onclick="selectChartType('heikin_ashi')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><line x1="7" y1="3" x2="7" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="4.5" y="6" width="5" height="9" rx="0.5" fill="currentColor"/><line x1="16" y1="3" x2="16" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="13.5" y="8" width="5" height="9" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> Heikin Ashi</div>
+                    <div class="charttype-item" data-type="renko" onclick="selectChartType('renko')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="13" width="7" height="6" fill="currentColor" rx="0.5"/><rect x="9" y="8" width="7" height="6" fill="currentColor" rx="0.5"/><rect x="15" y="3" width="7" height="6" fill="currentColor" rx="0.5"/></svg></span> Renko</div>
+                    <div class="charttype-item" data-type="footprint" onclick="selectChartType('footprint')"><span class="ct-icon"><svg class="tv-icon ct-icon-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.5" rx="1.5"/><line x1="12" y1="4" x2="12" y2="20" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2"/><line x1="6" y1="9" x2="10" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14" y1="9" x2="18" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="6" y1="15" x2="10" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span> Volume footprint</div>
+                </div>
             </div>
 
             <div class="header-divider"></div>
-            <div class="ind-btn-wrap">
-                <button class="tv-hdr-btn" id="hdr-ind-btn" onclick="toggleIndicators()"><span class="btn-icon">fx</span> Indicators</button>
+            <div class="ind-btn-wrap" id="ind-btn-wrap">
+                <button class="tv-hdr-btn" id="hdr-ind-btn" onclick="toggleIndicators(event)"><span class="btn-icon">fx</span> Indicators</button>
                 <div class="ind-panel" id="ind-panel" style="display:none;">
                     <div class="ind-panel-title">Indicators</div>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="sma" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#38bdf8">—</span> SMA</label>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="ema" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#facc15">—</span> EMA</label>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="vwap" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#a78bfa">—</span> VWAP</label>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="volume" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#4ade80">—</span> Volume</label>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="rsi" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#fb7185">—</span> RSI</label>
-                    <label class="ind-item"><input type="checkbox" data-ind-type="macd" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#22d3ee">—</span> MACD</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="sma" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#3b82f6">—</span> SMA</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="ema" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#f59e0b">—</span> EMA</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="vwap" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#10b981">—</span> VWAP</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="volume" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#64748b">—</span> Volume</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="rsi" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#f43f5e">—</span> RSI</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="macd" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#38bdf8">—</span> MACD</label>
+                    <label class="ind-item"><input type="checkbox" data-ind-type="edl" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#3b82f6">—</span> EDL Uncertainty &amp; Expansion</label>
                 </div>
             </div>
-            <button class="tv-hdr-btn" id="hdr-replay-btn"><span class="btn-icon">▶</span> Replay</button>
+            <button class="tv-hdr-btn" id="hdr-replay-btn"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24" style="margin-right:2px;"><polygon points="6 4 19 12 6 20" fill="currentColor" stroke="none"/></svg> Replay</button>
+            <button class="tv-hdr-btn" id="tester-toggle-btn" onclick="StrategyTester.toggle()" title="Strategy Tester (Ctrl+T)"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg> Strategy Tester</button>
             <span class="bt-mode-badge" id="bt-mode-badge" style="display:none">[BACKTEST]</span>
-            <button class="tv-hdr-btn bt-exit-btn" id="bt-exit-btn" style="display:none" onclick="ReplayController.exitReplay()" title="Leave backtest and return to live data">✕ Exit Backtest</button>
+            <button class="tv-hdr-btn bt-exit-btn" id="bt-exit-btn" style="display:none" onclick="ReplayController.exitReplay()" title="Leave backtest and return to live data"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Exit Backtest</button>
             <div class="header-divider"></div>
             <div class="layout-mode-group" id="layout-mode-group"></div>
         </div>
@@ -103,7 +173,7 @@
                 <input type="checkbox" id="patent-mode-checkbox" class="toggle-switch-checkbox" onchange="togglePatentMode(this)" />
             </div>
 
-            <button class="btn btn-primary btn-sm" onclick="openOrderModal()">⚡ Quick Trade</button>
+            <button class="btn btn-primary btn-sm" onclick="openOrderModal()"><svg class="tv-icon tv-icon-sm" style="margin-right:4px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>Quick Trade</button>
         </div>
     </header>
 
@@ -111,23 +181,39 @@
     <main class="tv-workspace">
         <!-- 1. Left Drawing Sidebar -->
         <aside class="tv-left-toolbar">
-            <button class="toolbar-btn active" title="Cursor Crosshairs" id="tool-cursor">┼</button>
-            <button class="toolbar-btn" title="Trend Line" id="tool-trendline">╱</button>
-            <button class="toolbar-btn" title="Horizontal Line" id="tool-horizline">─</button>
-            <button class="toolbar-btn" title="Fibonacci Retracement" id="tool-fib">☰</button>
-            <button class="toolbar-btn" title="Volume Profile Brush" id="tool-brush">🎨</button>
+            <button class="toolbar-btn active" title="Cursor Crosshairs" id="tool-cursor">
+                <svg class="tv-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="2" x2="12" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="18" x2="12" y2="22" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="2" y1="12" x2="6" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="18" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Trend Line" id="tool-trendline">
+                <svg class="tv-icon" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="5" cy="19" r="2" fill="currentColor"/><circle cx="19" cy="5" r="2" fill="currentColor"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Horizontal Line" id="tool-horizline">
+                <svg class="tv-icon" viewBox="0 0 24 24"><line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Fibonacci Retracement" id="tool-fib">
+                <svg class="tv-icon" viewBox="0 0 24 24"><line x1="3" y1="4" x2="21" y2="4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="3" y1="9" x2="21" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/><line x1="3" y1="15" x2="21" y2="15" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/><line x1="3" y1="20" x2="21" y2="20" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Volume Profile Brush" id="tool-brush">
+                <svg class="tv-icon" viewBox="0 0 24 24"><path d="M17 3a2.4 2.4 0 0 1 3.4 3.4L7.5 19.3 2 20.8l1.5-5.5L17 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <div class="toolbar-divider"></div>
-            <button class="toolbar-btn" title="Zoom In" id="tool-zoomin">➕</button>
-            <button class="toolbar-btn" title="Zoom Out" id="tool-zoomout">➖</button>
+            <button class="toolbar-btn" title="Zoom In" id="tool-zoomin">
+                <svg class="tv-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6" fill="none"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="11" y1="8" x2="11" y2="14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Zoom Out" id="tool-zoomout">
+                <svg class="tv-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6" fill="none"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
             <div class="toolbar-divider"></div>
-            <button class="toolbar-btn btn-trash" title="Clear Drawings" id="tool-clear">🗑️</button>
+            <button class="toolbar-btn btn-trash" title="Clear Drawings" id="tool-clear">
+                <svg class="tv-icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6l-1.5 14a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
         </aside>
 
-        <!-- 2. Workspace Tab Bar -->
-        <div class="workspace-tab-bar" id="workspace-tab-bar"></div>
-
-        <!-- 3. Central Chart Viewport -->
+        <!-- 2. Central Chart Viewport -->
         <section class="tv-chart-section">
+            <!-- Workspace Asset Browser Tab Bar -->
+            <div class="workspace-tab-bar" id="workspace-tab-bar"></div>
+
             <div class="chart-container-large" id="chart-layout-container" style="position:relative;">
                 <!-- Top-Left Quick Buy/Sell Corner Overlay -->
                 <div class="chart-quick-trade-overlay" id="chart-quick-trade-overlay">
@@ -135,8 +221,11 @@
                         <span class="btn-price" id="quick-sell-price">1.0849</span>
                         <span class="btn-lbl">SELL</span>
                     </button>
-                    <div class="quick-lot-input-box">
-                        <input type="number" id="quick-lot-input" value="0.10" step="0.01" min="0.01" />
+                    <div class="quick-lot-input-box" style="display:flex; flex-direction:column; align-items:center;">
+                        <input type="number" id="quick-lot-input" value="0.10" step="0.01" min="0.01" oninput="if(window.updatePCRCOverlayBadge) window.updatePCRCOverlayBadge();" />
+                        <div id="pcrc-auto-size-badge" onclick="togglePCRCAutoSizing()" title="Click to toggle P-CRC Conformal Auto-Sizing" style="font-size:9px; font-weight:700; color:#38bdf8; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.3); border-radius:4px; padding:1px 5px; margin-top:2px; cursor:pointer; user-select:none; white-space:nowrap;">
+                            <svg class="tv-icon tv-icon-sm" style="margin-right:3px; vertical-align:-2px;" viewBox="0 0 24 24"><path d="M12 2L3 6v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V6l-9-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 12 11 14 15 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> P-CRC: <span id="pcrc-mult-label">1.0x</span>
+                        </div>
                     </div>
                     <button class="quick-btn buy-btn" id="quick-buy-btn" onclick="submitQuickOrder('BUY')">
                         <span class="btn-price" id="quick-buy-price">1.0851</span>
@@ -144,37 +233,35 @@
                     </button>
                 </div>
 
+                <!-- Top-Left Indicator Legend (TradingView-style) -->
+                <div class="chart-indicators-legend" id="chart-indicators-legend"></div>
+
                 <!-- Main Canvas Element -->
                 <canvas id="terminal-candlestick-chart"></canvas>
             </div>
 
-            <!-- Top-Right Regime Badge & Uncertainty Meter (absolute over chart) -->
-            <div id="chart-regime-overlay" style="position:absolute; top:12px; right:12px; z-index:20; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none;">
-                <div id="regime-badge" style="background:rgba(20,22,30,0.9); border:1px solid rgba(100,100,120,0.3); border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; letter-spacing:0.5px; color:#888; backdrop-filter:blur(6px);">
-                    REGIME: <span id="regime-label" style="color:#aaa;">--</span>
+            <!-- Top-Right Expansion Badge & Uncertainty Meter — ADR 002: dual-output EDL (VOL_EXPANSION + Epistemic u=K/S) -->
+            <div id="chart-regime-overlay" style="position:absolute; top:12px; right:12px; z-index:20; display:none; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none;">
+                <div id="expansion-badge" class="expansion-badge" style="background:#161922; border:1px solid #282c37; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; letter-spacing:0.5px; color:#9ca3af;">
+                    EXPANSION: <span id="expansion-label" style="color:#9ca3af;">LOW</span>
                 </div>
-                <div id="uncertainty-meter" style="background:rgba(20,22,30,0.9); border:1px solid rgba(100,100,120,0.3); border-radius:6px; padding:6px 12px; font-size:11px; color:#888; backdrop-filter:blur(6px); display:flex; align-items:center; gap:8px;">
-                    <span>UNCERTAINTY</span>
-                    <div style="width:60px; height:6px; background:rgba(60,60,80,0.5); border-radius:3px; overflow:hidden;">
-                        <div id="uncertainty-bar" style="width:0%; height:100%; background:#4ecdc4; border-radius:3px; transition:width 0.5s, background 0.5s;"></div>
+                <div id="uncertainty-meter" style="background:#161922; border:1px solid #282c37; border-radius:6px; padding:6px 12px; font-size:11px; color:#9ca3af; display:flex; align-items:center; gap:8px;">
+                    <span>UNCERTAINTY <span style="font-size:9px; opacity:0.6;">u=K/S</span></span>
+                    <div style="width:60px; height:6px; background:#1f232d; border-radius:3px; overflow:hidden;">
+                        <div id="uncertainty-bar" style="width:0%; height:100%; background:#10b981; border-radius:3px; transition:width 0.6s cubic-bezier(0.4,0,0.2,1), background 0.5s ease;"></div>
                     </div>
-                    <span id="uncertainty-value" style="font-weight:700; color:#4ecdc4;">0.00</span>
+                    <span id="uncertainty-value" style="font-weight:700; color:#10b981;">0.00</span>
+                </div>
+                <div id="bayesian-continual-badge" style="background:#161922; border:1px solid #282c37; border-radius:6px; padding:4px 10px; font-size:10px; color:#9ca3af; display:flex; align-items:center; gap:6px;">
+                    <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#3b82f6;"></span>
+                    <span style="color:#3b82f6; font-weight:600;">BAYESIAN CONTINUAL</span>
+                    <span id="bayesian-kl-label" style="font-size:9px; color:#9ca3af;" title="Dirichlet KL Drift">D_KL: 0.00</span>
                 </div>
             </div>
 
-            <!-- Bottom Timeframe Range Bar & Live Clock Footer -->
+            <!-- Bottom Live Clock Footer -->
             <footer class="tv-range-bar">
-                <div class="range-btn-group">
-                    <button class="range-btn active" onclick="setChartRange('1D')">1D</button>
-                    <button class="range-btn" onclick="setChartRange('5D')">5D</button>
-                    <button class="range-btn" onclick="setChartRange('1M')">1M</button>
-                    <button class="range-btn" onclick="setChartRange('3M')">3M</button>
-                    <button class="range-btn" onclick="setChartRange('6M')">6M</button>
-                    <button class="range-btn" onclick="setChartRange('YTD')">YTD</button>
-                    <button class="range-btn" onclick="setChartRange('1Y')">1Y</button>
-                    <button class="range-btn" onclick="setChartRange('ALL')">ALL</button>
-                </div>
-                <div class="tv-clock-display" id="tv-live-clock">07:21:05 UTC</div>
+                <div class="tv-clock-display" id="tv-live-clock" onclick="toggleClockTimezone()" title="Click to toggle between Local Region Time and UTC" style="cursor:pointer; user-select:none;">--:--:--</div>
             </footer>
         </section>
 
@@ -184,7 +271,7 @@
             <div class="panel-tab-content active" id="tab-content-watchlist">
                 <div class="panel-header-sm">
                     <span class="panel-title">Watchlist</span>
-                    <button class="icon-btn-sm" title="Add Symbol" onclick="openSymbolSearch()">＋</button>
+                    <button class="icon-btn-sm" title="Add Symbol" onclick="openSymbolSearch()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
                 </div>
 
                 <!-- Categorized Quotes List -->
@@ -213,25 +300,25 @@
                     <!-- FOREX -->
                     <div class="watchlist-section-header">FOREX</div>
                     <div class="watchlist-row active" onclick="selectWatchlistItem('EURUSD')">
-                        <div class="wl-col-symbol"><span class="wl-flag">🇪🇺</span> EURUSD</div>
+                        <div class="wl-col-symbol"><span class="wl-badge badge-fx">EU</span> EURUSD</div>
                         <div class="wl-col-last" id="wl-price-eurusd">1.08504</div>
                         <div class="wl-col-chg neg">-0.00040</div>
                         <div class="wl-col-pct neg">-0.04%</div>
                     </div>
                     <div class="watchlist-row" onclick="selectWatchlistItem('GBPUSD')">
-                        <div class="wl-col-symbol"><span class="wl-flag">🇬🇧</span> GBPUSD</div>
+                        <div class="wl-col-symbol"><span class="wl-badge badge-fx">GB</span> GBPUSD</div>
                         <div class="wl-col-last" id="wl-price-gbpusd">1.28502</div>
                         <div class="wl-col-chg pos">+0.00120</div>
                         <div class="wl-col-pct pos">+0.09%</div>
                     </div>
                     <div class="watchlist-row" onclick="selectWatchlistItem('USDJPY')">
-                        <div class="wl-col-symbol"><span class="wl-flag">🇯🇵</span> USDJPY</div>
+                        <div class="wl-col-symbol"><span class="wl-badge badge-fx">JP</span> USDJPY</div>
                         <div class="wl-col-last" id="wl-price-usdjpy">155.500</div>
                         <div class="wl-col-chg pos">+0.450</div>
                         <div class="wl-col-pct pos">+0.29%</div>
                     </div>
                     <div class="watchlist-row" onclick="selectWatchlistItem('XAUUSD')">
-                        <div class="wl-col-symbol"><span class="wl-flag">🥇</span> XAUUSD</div>
+                        <div class="wl-col-symbol"><span class="wl-badge badge-com">AU</span> XAUUSD</div>
                         <div class="wl-col-last" id="wl-price-xauusd">2,380.50</div>
                         <div class="wl-col-chg pos">+12.40</div>
                         <div class="wl-col-pct pos">+0.52%</div>
@@ -311,112 +398,6 @@
                 </div>
             </div>
 
-            <!-- TAB 4: TrustLedger Backtester -->
-            <div class="panel-tab-content" id="tab-content-backtester">
-                <div class="panel-header-sm">
-                    <span class="panel-title">TrustLedger Backtester</span>
-                </div>
-
-                <!-- Sub-tab bar -->
-                <div class="drawer-header-tabs" style="margin-bottom:8px;">
-                    <button class="drawer-tab-btn active" id="btn-bt-algo" onclick="switchBtTab('algo')">Algo</button>
-                    <button class="drawer-tab-btn" id="btn-bt-compare" onclick="switchBtTab('compare')">Compare</button>
-                    <button class="drawer-tab-btn" id="btn-bt-manual" onclick="switchBtTab('manual')">Manual</button>
-                </div>
-
-                <!-- ALGO TAB -->
-                <div class="drawer-tab-content active" id="bt-content-algo">
-                    <div class="backtest-form">
-                        <div class="form-group"><label>Symbol</label>
-                            <select id="bt-algo-symbol" class="form-control">
-                                <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
-                                <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
-                                <option value="US30.std">US30</option>
-                            </select>
-                        </div>
-                        <div style="display:flex;gap:6px;">
-                            <div class="form-group" style="flex:1"><label>Fast</label><input type="number" id="bt-algo-fast" class="form-control" value="10"></div>
-                            <div class="form-group" style="flex:1"><label>Slow</label><input type="number" id="bt-algo-slow" class="form-control" value="30"></div>
-                        </div>
-                        <div style="display:flex;gap:6px;">
-                            <div class="form-group" style="flex:1"><label>TP (pips)</label><input type="number" id="bt-algo-tp" class="form-control" value="50"></div>
-                            <div class="form-group" style="flex:1"><label>SL (pips)</label><input type="number" id="bt-algo-sl" class="form-control" value="30"></div>
-                        </div>
-                        <div class="form-group"><label>Bars</label><input type="number" id="bt-algo-count" class="form-control" value="2000"></div>
-                        <div class="form-group" style="display:flex;align-items:center;gap:8px;">
-                            <input type="checkbox" id="bt-algo-pipeline" checked><label for="bt-algo-pipeline" style="margin:0;">TrustLedger Pipeline</label>
-                        </div>
-                        <details class="bt-costs">
-                            <summary style="font-size:11px;opacity:0.85;cursor:pointer;margin-bottom:6px;">Fill + Account Cost Model (Forex Tester)</summary>
-                            <div class="form-group"><label>Fill Mode (intrabar)</label>
-                                <select id="bt-algo-fillmode" class="form-control">
-                                    <option value="intrabar">Intrabar (M1 OHLC point-fills)</option>
-                                    <option value="next_open">Next Bar Open (fast/approx)</option>
-                                </select>
-                            </div>
-                            <div class="form-group"><label>Spread (points)</label><input type="number" id="bt-algo-spread" class="form-control" value="0" step="0.1"></div>
-                            <div style="display:flex;gap:6px;">
-                                <div class="form-group" style="flex:1"><label>Commission $/lot</label><input type="number" id="bt-algo-commission" class="form-control" value="0" step="0.01"></div>
-                                <div class="form-group" style="flex:1"><label>Leverage</label><input type="number" id="bt-algo-leverage" class="form-control" value="100"></div>
-                            </div>
-                            <div style="display:flex;gap:6px;">
-                                <div class="form-group" style="flex:1"><label>Swap Long (pts)</label><input type="number" id="bt-algo-swap-long" class="form-control" value="0"></div>
-                                <div class="form-group" style="flex:1"><label>Swap Short (pts)</label><input type="number" id="bt-algo-swap-short" class="form-control" value="0"></div>
-                            </div>
-                        </details>
-                        <button class="btn btn-primary btn-block" id="btn-bt-algo-run" onclick="runAlgoBacktest()">▶ Run Algo Backtest</button>
-                    </div>
-                    <div id="bt-algo-results" style="margin-top:8px;"></div>
-                </div>
-
-                <!-- COMPARE TAB -->
-                <div class="drawer-tab-content" id="bt-content-compare">
-                    <div class="backtest-form">
-                        <div class="form-group"><label>Symbol</label>
-                            <select id="bt-cmp-symbol" class="form-control">
-                                <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
-                                <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
-                                <option value="US30.std">US30</option>
-                            </select>
-                        </div>
-                        <div class="form-group"><label>Bars</label><input type="number" id="bt-cmp-count" class="form-control" value="2000"></div>
-                        <button class="btn btn-primary btn-block" id="btn-bt-cmp-run" onclick="runCompareBacktest()">▶ Compare: TrustLedger vs Standard</button>
-                    </div>
-                    <div id="bt-cmp-results" style="margin-top:8px;"></div>
-                </div>
-
-                <!-- MANUAL TAB -->
-                <div class="drawer-tab-content" id="bt-content-manual">
-                    <div id="bt-manual-setup">
-                        <div class="backtest-form">
-                            <div class="form-group"><label>Symbol</label>
-                                <select id="bt-man-symbol" class="form-control">
-                                    <option value="EURUSD.m">EUR/USD</option><option value="GBPUSD.m">GBP/USD</option>
-                                    <option value="USDJPY.m">USD/JPY</option><option value="XAUUSD.m">Gold</option>
-                                    <option value="US30.std">US30</option>
-                                </select>
-                            </div>
-                            <div class="form-group"><label>Bars</label><input type="number" id="bt-man-count" class="form-control" value="2000"></div>
-                            <button class="btn btn-primary btn-block" onclick="startManualSession()">▶ Start Manual Session</button>
-                        </div>
-                    </div>
-                    <div id="bt-manual-active" style="display:none;">
-                        <div style="display:flex;gap:4px;margin-bottom:6px;">
-                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(1)">+1</button>
-                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(10)">+10</button>
-                            <button class="btn btn-secondary" style="flex:1;" onclick="manualAdvance(100)">+100</button>
-                        </div>
-                        <div style="display:flex;gap:4px;margin-bottom:6px;">
-                            <button class="btn btn-primary" style="flex:1;" onclick="manualTrade('BUY')">BUY</button>
-                            <button class="btn btn-primary" style="flex:1;background:#e74c3c;" onclick="manualTrade('SELL')">SELL</button>
-                            <button class="btn btn-secondary" style="flex:1;" onclick="manualCloseAll()">Close All</button>
-                        </div>
-                        <div id="bt-manual-status" style="font-size:11px;opacity:0.8;margin-bottom:6px;"></div>
-                        <div id="bt-manual-results" style="margin-top:4px;"></div>
-                    </div>
-                </div>
-            </div>
-
             <!-- TAB 5: Patent Inspector (Hidden by default) -->
             <div class="panel-tab-content" id="tab-content-patent" style="display: none;">
                 <div class="panel-header-sm">
@@ -449,7 +430,7 @@
                         <button id="gate-arm-btn" class="btn btn-success btn-sm" style="display:none;" onclick="GateUI.arm()">Arm Now</button>
                     </div>
                     <div id="gate-countdown-bar" class="gate-countdown" style="display:none;"></div>
-                    <div id="gate-disarmed-banner" class="gate-disarmed-banner" style="display:none;">⚠ GATE DISARMED — orders forward unguarded</div>
+                    <div id="gate-disarmed-banner" class="gate-disarmed-banner" style="display:none;"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-2px; color:var(--tv-amber);" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="9" x2="12" y2="13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="17" x2="12.01" y2="17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>GATE DISARMED — orders forward unguarded</div>
                     <details class="monitor-details">
                         <summary>Audit trail</summary>
                         <div id="gate-audit-list" class="monitor-audit"></div>
@@ -514,14 +495,220 @@
 
         <!-- 4. Rightmost Vertical Navigation Strip -->
         <nav class="tv-right-nav-strip">
-            <button class="nav-strip-btn active" id="strip-btn-watchlist" title="Watchlist & Details" onclick="switchRightTab('watchlist')">📋</button>
-            <button class="nav-strip-btn" id="strip-btn-dom" title="Depth of Market (DOM)" onclick="switchRightTab('dom')">📊</button>
-            <button class="nav-strip-btn" id="strip-btn-ticket" title="Order Execution Ticket" onclick="switchRightTab('ticket')">⚡</button>
-            <button class="nav-strip-btn" id="strip-btn-backtester" title="Strategy Backtester" onclick="switchRightTab('backtester')">🧪</button>
-            <button class="nav-strip-btn" id="strip-btn-patent" title="Patent Inspectors" onclick="switchRightTab('patent')" style="display: none;">🛡️</button>
-            <button class="nav-strip-btn" id="strip-btn-monitors" title="Mechanism & Gate Monitor" onclick="switchRightTab('monitors')">🧠</button>
+            <button class="nav-strip-btn active" id="strip-btn-watchlist" title="Watchlist & Details" onclick="switchRightTab('watchlist')">
+                <svg class="tv-icon" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="12" x2="21" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="18" x2="21" y2="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/></svg>
+            </button>
+            <button class="nav-strip-btn" id="strip-btn-dom" title="Depth of Market (DOM)" onclick="switchRightTab('dom')">
+                <svg class="tv-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="3" y1="9" x2="21" y2="9" stroke="currentColor" stroke-width="1.2"/><line x1="3" y1="15" x2="21" y2="15" stroke="currentColor" stroke-width="1.2"/><line x1="12" y1="3" x2="12" y2="21" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+            <button class="nav-strip-btn" id="strip-btn-ticket" title="Order Execution Ticket" onclick="switchRightTab('ticket')">
+                <svg class="tv-icon" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v4a2 2 0 0 0 0 4v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a2 2 0 0 0 0-4V5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="8" y1="14" x2="13" y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </button>
+            <button class="nav-strip-btn" id="strip-btn-patent" title="Patent Inspectors" onclick="switchRightTab('patent')" style="display: none;">
+                <svg class="tv-icon" viewBox="0 0 24 24"><path d="M12 2L3 6v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V6l-9-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 12 11 14 15 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
         </nav>
     </main>
+
+    <!-- MT5-Style Strategy Tester — collapsible bottom panel (Ctrl+T) -->
+    <section class="st-panel collapsed" id="strategy-tester-panel" aria-hidden="true">
+        <div class="st-header">
+            <div class="st-header-left">
+                <span class="st-title"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-1px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>Strategy Tester</span>
+                <span class="st-subtitle" id="st-subtitle">Offline • Every Tick (Adverse-First) • TrustLedger Guard</span>
+            </div>
+            <div class="st-header-right">
+                <button class="st-hdr-btn" id="st-run-btn" onclick="StrategyTester.run()">▶ Start</button>
+                <button class="st-hdr-btn st-stop" id="st-stop-btn" onclick="StrategyTester.stop()" style="display:none">■ Stop</button>
+                <button class="st-hdr-btn st-ghost" onclick="StrategyTester.toggle()" title="Collapse (Ctrl+T)">−</button>
+            </div>
+        </div>
+        <div class="st-tabs" role="tablist">
+            <button class="st-tab active" data-tab="overview" onclick="StrategyTester.switchTab('overview')">Overview</button>
+            <button class="st-tab" data-tab="settings" onclick="StrategyTester.switchTab('settings')">Settings</button>
+            <button class="st-tab" data-tab="inputs" onclick="StrategyTester.switchTab('inputs')">Inputs</button>
+            <button class="st-tab" data-tab="results" onclick="StrategyTester.switchTab('results')">Results</button>
+            <button class="st-tab" data-tab="graph" onclick="StrategyTester.switchTab('graph')">Graph</button>
+            <button class="st-tab" data-tab="trades" onclick="StrategyTester.switchTab('trades')">Trades</button>
+            <button class="st-tab" data-tab="journal" onclick="StrategyTester.switchTab('journal')">Journal</button>
+        </div>
+        <div class="st-body">
+            <!-- Overview -->
+            <div class="st-tab-pane active" id="st-pane-overview">
+                <div class="st-cards">
+                    <div class="st-card" onclick="StrategyTester.quickAction('single')">
+                        <div class="st-card-icon"><svg class="tv-icon tv-icon-xl" viewBox="0 0 24 24"><path d="M6 3h12M8 3v6l-5 9a2 2 0 0 0 1.7 3h14.6a2 2 0 0 0 1.7-3l-5-9V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7" y1="14" x2="17" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div class="st-card-title">Single Test</div><div class="st-card-desc">Standard backtest with full analytics report. Offline from stored bars.</div><span class="st-card-cta">Run →</span>
+                    </div>
+                    <div class="st-card" onclick="StrategyTester.quickAction('visual')">
+                        <div class="st-card-icon"><svg class="tv-icon tv-icon-xl" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="8" y1="21" x2="16" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="12" y1="17" x2="12" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><polygon points="10 7 15 10 10 13" fill="currentColor" stroke="none"/></svg></div><div class="st-card-title">Visual Mode</div><div class="st-card-desc">Animated candlestick playback plotting orders live on chart.</div><span class="st-card-cta">Play →</span>
+                    </div>
+                    <div class="st-card" onclick="StrategyTester.quickAction('stress')">
+                        <div class="st-card-icon"><svg class="tv-icon tv-icon-xl" viewBox="0 0 24 24"><polyline points="2 12 5 12 8 5 12 19 16 12 22 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="st-card-title">Stress &amp; Delays</div><div class="st-card-desc">Friction &amp; latency sensitivity sweep. Spread, slippage, latency.</div><span class="st-card-cta">Stress →</span>
+                    </div>
+                    <div class="st-card" onclick="StrategyTester.quickAction('optimize')">
+                        <div class="st-card-icon"><svg class="tv-icon tv-icon-xl" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="st-card-title">Optimization</div><div class="st-card-desc">Parameter grid search across Inp* ranges. Ranks by PF / Net Profit.</div><span class="st-card-cta">Optimize →</span>
+                    </div>
+                    <div class="st-card st-card--ghost" onclick="StrategyTester.switchTab('results'); StrategyTester.loadReports()">
+                        <div class="st-card-icon"><svg class="tv-icon tv-icon-xl" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" y1="7" x2="16" y2="7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><div class="st-card-title">View Previous Results</div><div class="st-card-desc">Stored backtest report library (last 20 runs).</div><span class="st-card-cta">Library →</span>
+                    </div>
+                </div>
+                <div class="st-meta-grid">
+                    <div class="st-meta"><span class="st-meta-lbl">Data Source</span><span class="st-meta-val" id="st-overview-source">local • offline</span></div>
+                    <div class="st-meta"><span class="st-meta-lbl">Coverage</span><span class="st-meta-val" id="st-overview-coverage">—</span></div>
+                    <div class="st-meta"><span class="st-meta-lbl">Last Run</span><span class="st-meta-val" id="st-overview-last">—</span></div>
+                </div>
+                <div id="st-overview-reports" class="st-report-list"></div>
+            </div>
+            <!-- Settings -->
+            <div class="st-tab-pane" id="st-pane-settings">
+                <div class="st-settings-grid">
+                    <div class="st-field">
+                        <label>Expert</label>
+                        <select id="st-expert" class="st-input" onchange="StrategyTester.onExpertChange()">
+                            <option value="GoldSnap">Gold Snap Clean Room v1.0 (MQ5)</option>
+                            <option value="The_Gold_Reaper_MT5">The Gold Reaper MT5 (MQ5)</option>
+                            <option value="TopBottomEA">TopBottomEA (MQ5)</option>
+                            <option value="The_Gold_Reaper_v4_5_safe">The Gold Reaper v4.5 safe (EX5)</option>
+                            <option value="Apex_Gold_Algo_2_0">Apex Gold Algo 2.0 (EX5)</option>
+                            <option value="Lizard_EA_1_85_MQ5_Source_code__">Lizard EA 1.85 (MQ5)</option>
+                            <option value="Nexorion_Initium_Novum_EA_1_2">Nexorion Initium Novum EA 1.2 (EX5)</option>
+                            <option value="Piner_EA_fix">Piner EA Fix (EX5)</option>
+                            <option value="3XComboAI_3_20">3XComboAI 3.20 (EX5)</option>
+                            <option value="MovingAverageBreakout">Moving Average Breakout</option>
+                        </select>
+                    </div>
+                    <div class="st-field">
+                        <label>Symbol</label>
+                        <select id="st-symbol" class="st-input">
+                            <option value="XAUUSD">XAUUSD</option>
+                            <option value="EURUSD">EURUSD</option>
+                        </select>
+                    </div>
+                    <div class="st-field">
+                        <label>Timeframe</label>
+                        <select id="st-timeframe" class="st-input">
+                            <option value="1m">1m</option>
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1H" selected>1H</option>
+                            <option value="4H">4H</option>
+                            <option value="D1">D1</option>
+                        </select>
+                    </div>
+                    <div class="st-field st-field--span2">
+                        <label>Date Range</label>
+                        <div class="st-date-row">
+                            <input type="date" id="st-date-start" class="st-input" value="2023-01-01">
+                            <span class="st-date-sep">→</span>
+                            <input type="date" id="st-date-end" class="st-input" value="2026-09-03">
+                            <select id="st-date-preset" class="st-input st-input--sm" onchange="StrategyTester.applyPreset(this.value)">
+                                <option value="">Preset…</option>
+                                <option value="last_year">Last Year</option>
+                                <option value="entire">Entire History</option>
+                                <option value="2023">2023 → 2026</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="st-field">
+                        <label>Deposit (USD)</label>
+                        <input type="number" id="st-deposit" class="st-input" value="10000" min="100" step="100">
+                    </div>
+                    <div class="st-field">
+                        <label>Leverage</label>
+                        <select id="st-leverage" class="st-input">
+                            <option value="50">1:50</option>
+                            <option value="100" selected>1:100</option>
+                            <option value="200">1:200</option>
+                            <option value="500">1:500</option>
+                        </select>
+                    </div>
+                    <div class="st-field">
+                        <label>Modeling Fidelity</label>
+                        <select id="st-modeling" class="st-input">
+                            <option value="intrabar" selected>Every Tick / Intrabar (Adverse-First)</option>
+                            <option value="open_prices">Open Prices Only (Ultra-fast scan)</option>
+                        </select>
+                    </div>
+                    <div class="st-field">
+                        <label>Execution Delays / Friction</label>
+                        <div class="st-friction-row">
+                            <label class="st-sub-lbl">Spread<br><input type="number" id="st-spread" class="st-input st-input--sm" value="0.35" step="0.05"></label>
+                            <label class="st-sub-lbl">Slippage (pts)<br><input type="number" id="st-slippage" class="st-input st-input--sm" value="0" step="1"></label>
+                            <label class="st-sub-lbl">Latency (ms)<br><input type="number" id="st-latency" class="st-input st-input--sm" value="0" step="10"></label>
+                        </div>
+                    </div>
+                    <div class="st-field st-field--span2">
+                        <label>TrustLedger Protection Gate</label>
+                        <select id="st-gate" class="st-input">
+                            <option value="baseline">1. Pure Strategy Baseline (Raw)</option>
+                            <option value="guardian">2. TrustLedger Refusal Gate (Guardian)</option>
+                            <option value="pcrc" selected>3. Conformal Risk Control (P-CRC Dynamic Sizing)</option>
+                        </select>
+                    </div>
+                    <div class="st-field st-field--check">
+                        <label class="st-check"><input type="checkbox" id="st-visual"> Visual Mode (live chart playback)</label>
+                    </div>
+                </div>
+                <div class="st-settings-foot">
+                    <span class="st-hint" id="st-settings-hint">Offline • No Python • No bridge</span>
+                    <button class="btn btn-primary" onclick="StrategyTester.run()">▶ Start</button>
+                </div>
+            </div>
+            <!-- Inputs -->
+            <div class="st-tab-pane" id="st-pane-inputs">
+                <div class="st-inputs-toolbar">
+                    <span class="st-inputs-title" id="st-inputs-title">Expert Inputs</span>
+                    <button class="btn btn-secondary btn-xs" onclick="StrategyTester.resetInputs()">Reset</button>
+                </div>
+                <div class="st-inputs-table-wrap">
+                    <table class="st-inputs-table">
+                        <thead><tr><th>Variable</th><th>Value</th><th>Start</th><th>Step</th><th>Stop</th></tr></thead>
+                        <tbody id="st-inputs-body"></tbody>
+                    </table>
+                </div>
+                <div class="st-inputs-foot">
+                    <span class="st-hint">Step/Start/Stop used only in Optimization. Value is the Single-Test default.</span>
+                </div>
+            </div>
+            <!-- Results -->
+            <div class="st-tab-pane" id="st-pane-results">
+                <div id="st-results-empty" class="st-empty">No results yet — run a Single Test from Settings.</div>
+                <div id="st-results-grid" class="st-results-grid" style="display:none"></div>
+                <div id="st-results-optimize" class="st-optimize-wrap" style="display:none"></div>
+            </div>
+            <!-- Graph -->
+            <div class="st-tab-pane" id="st-pane-graph">
+                <div class="st-graph-toolbar">
+                    <span class="st-graph-title">Equity Curve • Drawdown Underwater • Trade Markers</span>
+                    <button class="btn btn-secondary btn-xs" onclick="StrategyTester.exportGraph()">Export CSV</button>
+                </div>
+                <div class="st-graph-wrap"><canvas id="st-equity-canvas" width="900" height="260"></canvas></div>
+                <div class="st-graph-legend"><span class="lg lg-equity">Equity</span><span class="lg lg-dd">Drawdown</span><span class="lg lg-buy">Buy</span><span class="lg lg-sell">Sell</span></div>
+            </div>
+            <!-- Trades -->
+            <div class="st-tab-pane" id="st-pane-trades">
+                <div class="st-trades-toolbar">
+                    <input type="text" id="st-trades-search" class="st-input st-input--search" placeholder="Search symbol / side / reason…" oninput="StrategyTester.filterTrades(this.value)">
+                    <span id="st-trades-count" class="st-count">0 trades</span>
+                </div>
+                <div class="st-table-wrap">
+                    <table class="st-table" id="st-trades-table">
+                        <thead><tr><th>Open Time</th><th>Side</th><th>Lots</th><th>Entry</th><th>SL</th><th>TP</th><th>Close Time</th><th>Exit</th><th>Profit ($)</th><th>Return %</th><th>Reason</th></tr></thead>
+                        <tbody id="st-trades-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Journal -->
+            <div class="st-tab-pane" id="st-pane-journal">
+                <div class="st-journal-toolbar">
+                    <span class="st-graph-title">Bar-by-Bar Execution Log</span>
+                    <button class="btn btn-secondary btn-xs" onclick="StrategyTester.copyJournal()">Copy</button>
+                </div>
+                <div id="st-journal" class="st-journal"></div>
+            </div>
+        </div>
+        <div class="st-progress" id="st-progress" style="display:none"><div class="st-progress-bar"><div class="st-progress-fill" id="st-progress-fill"></div></div><span class="st-progress-lbl" id="st-progress-lbl">Running…</span></div>
+    </section>
 
     <!-- Bottom Drawer (collapsed by default: chart-priority) -->
     <section class="tv-bottom-drawer collapsed" id="tv-bottom-drawer">
@@ -563,31 +750,31 @@
                 <div class="broker-grid" id="broker-cards-grid">
                     <!-- Simulation Mode -->
                     <div class="broker-card" onclick="selectBrokerCard('Simulation')">
-                        <div class="broker-icon-wrapper">💻</div>
+                        <div class="broker-icon-wrapper"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="8" y1="21" x2="16" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="12" y1="17" x2="12" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
                         <div class="broker-card-title">Simulation Mode</div>
                         <div class="broker-card-desc">Disconnect & run locally</div>
                     </div>
                     <!-- TwelveData -->
                     <div class="broker-card" onclick="selectBrokerCard('TwelveData')">
-                        <div class="broker-icon-wrapper">📈</div>
+                        <div class="broker-icon-wrapper"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><polyline points="3 17 8 10 13 14 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 6 21 6 21 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
                         <div class="broker-card-title">TwelveData API</div>
                         <div class="broker-card-desc">Real-time market feed</div>
                     </div>
                     <!-- MetaTrader 5 Bridge -->
                     <div class="broker-card" onclick="selectBrokerCard('MT5')">
-                        <div class="broker-icon-wrapper">⚙️</div>
+                        <div class="broker-icon-wrapper"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
                         <div class="broker-card-title">MetaTrader 5 Bridge</div>
                         <div class="broker-card-desc">Challenge / Prop accounts</div>
                     </div>
                     <!-- OANDA -->
                     <div class="broker-card" onclick="selectBrokerCard('OANDA')">
-                        <div class="broker-icon-wrapper">🦊</div>
+                        <div class="broker-icon-wrapper"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><path d="M12 2L4 8l2.5 12h11L20 8l-8-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="11" r="1.2" fill="currentColor"/><circle cx="15" cy="11" r="1.2" fill="currentColor"/></svg></div>
                         <div class="broker-card-title">OANDA Sandbox</div>
                         <div class="broker-card-desc">Forex practice connection</div>
                     </div>
                     <!-- Dukascopy -->
                     <div class="broker-card" onclick="selectBrokerCard('Dukascopy')">
-                        <div class="broker-icon-wrapper">🇨🇭</div>
+                        <div class="broker-icon-wrapper"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="7" x2="12" y2="17" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="7" y1="12" x2="17" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
                         <div class="broker-card-title">Dukascopy</div>
                         <div class="broker-card-desc">Public ticks (No login)</div>
                     </div>
@@ -742,11 +929,11 @@
 
             <div class="replay-mode-btns">
                 <button class="replay-mode-btn active" id="replay-mode-manual-btn" onclick="ReplayController.pickMode('manual')">
-                    <span class="rm-icon">🎥</span>
+                    <span class="rm-icon"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><polygon points="10 8 16 12 10 16" fill="currentColor" stroke="none"/></svg></span>
                     <span><strong>Interactive Backtest</strong><br><small>Pick a bar, step through time, place orders, switch timeframe/symbol in-session.</small></span>
                 </button>
                 <button class="replay-mode-btn" id="replay-mode-algo-btn" onclick="ReplayController.pickMode('algo')">
-                    <span class="rm-icon">🤖</span>
+                    <span class="rm-icon"><svg class="tv-icon tv-icon-lg" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="12" y1="7" x2="12" y2="11" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="15" r="1.5" fill="currentColor"/><circle cx="16" cy="15" r="1.5" fill="currentColor"/></svg></span>
                     <span><strong>Algo Backtest</strong><br><small>Run a strategy end-to-end and view full statistics.</small></span>
                 </button>
             </div>
@@ -756,7 +943,7 @@
             </div>
 
             <details id="replay-local-store-section" style="margin:8px 0;padding:10px;background:rgba(20,60,40,0.5);border-radius:6px;border:1px solid rgba(80,180,100,0.3);">
-                <summary style="font-size:12px;font-weight:bold;cursor:pointer;color:#4caf50;">📂 Local M1 Data Store — Load Date Range</summary>
+                <summary style="font-size:12px;font-weight:bold;cursor:pointer;color:#4caf50;"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-2px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Local M1 Data Store — Load Date Range</summary>
                 <div style="margin-top:10px;">
                     <div style="display:flex;gap:6px;">
                         <div class="form-group" style="flex:2">
@@ -780,7 +967,7 @@
                         <button class="btn btn-sm btn-outline" onclick="ReplayController.setStoreRange('20y')" style="font-size:10px;">20Y</button>
                     </div>
                     <button class="btn btn-success btn-block" id="replay-load-store-btn" onclick="ReplayController.loadFromStore()" style="margin-top:8px;font-weight:bold;">
-                        📂 Load from Local Store
+                        <svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-2px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Load from Local Store
                     </button>
                     <small class="text-muted" style="display:block;margin-top:4px;">Loads bars from the Parquet store on disk. No bridge needed.</small>
                 </div>
@@ -841,7 +1028,7 @@
                     </div>
                 </details>
                 <button class="btn btn-primary btn-block" id="replay-manual-start" onclick="ReplayController.startManual()">▶ Enter Backtest</button>
-                <button class="btn btn-secondary btn-block" id="replay-import-btn" onclick="ReplayController.importCsv()">📥 Import CSV…</button>
+                <button class="btn btn-secondary btn-block" id="replay-import-btn" onclick="ReplayController.importCsv()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 10 12 15 17 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Import CSV…</button>
                 <input type="file" id="replay-csv-input" accept=".csv,text/csv" style="display:none;" onchange="ReplayController.importCsv()">
                 <small class="text-muted">Import manually-downloaded OHLC (e.g. from Dukascopy): <code>timestamp,open,high,low,close[,volume]</code>. Deep history MT5's terminal cache lacks.</small>
             </div>
@@ -942,10 +1129,11 @@
 
         <!-- Left: Playback Controls -->
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-            <button class="rc-btn" style="padding:2px 6px;" title="Step Back (Left Arrow)" onclick="ReplayController.stepBackward()">⏮</button>
-            <button class="rc-btn rc-primary" style="padding:2px 6px;" id="replay-play-btn" title="Play / Pause (Space)" onclick="ReplayController.togglePlay()">▶</button>
-            <button class="rc-btn" style="padding:2px 6px;" title="Step Forward (Right Arrow)" onclick="ReplayController.stepForward()">⏭</button>
-            <button class="rc-btn" style="padding:2px 6px;" title="Intrabar Tick Step" onclick="ReplayController.tickStep()">⏱</button>
+            <button class="rc-btn" style="padding:2px 6px;" title="Step Back (Left Arrow)" onclick="ReplayController.stepBackward()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="6" y1="5" x2="6" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><polygon points="18 5 9 12 18 19" fill="currentColor" stroke="none"/></svg></button>
+            <button class="rc-btn rc-primary" style="padding:2px 6px;" id="replay-play-btn" title="Play / Pause (Space)" onclick="ReplayController.togglePlay()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="6 4 19 12 6 20" fill="currentColor" stroke="none"/></svg></button>
+            <button class="rc-btn" style="padding:2px 6px;" title="Step Forward (Right Arrow)" onclick="ReplayController.stepForward()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="6 5 15 12 6 19" fill="currentColor" stroke="none"/><line x1="18" y1="5" x2="18" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="rc-btn" style="padding:2px 6px;" title="Intrabar Tick Step" onclick="ReplayController.tickStep()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><polyline points="12 9 12 13 15 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="2" x2="12" y2="5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="rc-btn rc-active" id="replay-anchor-btn" style="padding:2px 6px;font-size:10px;" title="Anchor Price (Keep candles & price centered)" onclick="ReplayController.toggleAnchor()"><svg class="tv-icon tv-icon-sm" style="margin-right:3px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>Anchor</button>
             <span id="replay-tick-label" style="font-size:9px;opacity:0.6;min-width:48px;font-family:monospace;"></span>
         </div>
 
@@ -975,14 +1163,14 @@
         <!-- Right: Navigation & Date -->
         <div style="display:flex;align-items:center;gap:5px;flex:1;justify-content:flex-end;overflow:hidden;">
             <span class="rc-stat" id="replay-bar-counter" style="font-family:monospace;font-size:9px;white-space:nowrap;">Bar - / -</span>
-            <span class="rc-stat" id="replay-equity" style="font-weight:bold;color:#4ecdc4;white-space:nowrap;font-size:10px;">$10,000</span>
+            <span class="rc-stat" id="replay-equity" style="font-weight:bold;color:#10b981;white-space:nowrap;font-size:10px;">$10,000</span>
 
             <input type="text" class="rc-date" id="replay-date-input" style="width:132px;height:20px;padding:2px 4px;font-size:10px;" placeholder="DD/MM/YYYY HH:MM" title="Jump to date/time">
             <button class="rc-btn" style="padding:2px 6px;font-size:10px;" title="Go to selected date" onclick="ReplayController.jumpToDate()">Go</button>
 
             <span style="width:1px;height:14px;background:rgba(255,255,255,0.1);margin:0 2px;"></span>
             <button class="rc-btn" style="padding:2px 5px;font-size:9px;opacity:0.7;" title="Jump back to live data" onclick="ReplayController.jumpToLive()">Live</button>
-            <button class="rc-btn rc-danger" style="padding:2px 5px;font-size:10px;" title="Exit replay (Esc)" onclick="ReplayController.exitReplay()">✕</button>
+            <button class="rc-btn rc-danger" style="padding:2px 5px;font-size:10px;" title="Exit replay (Esc)" onclick="ReplayController.exitReplay()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </div>
     </div>
 
@@ -995,20 +1183,20 @@
         <span class="rs-diag" id="replay-positions" style="opacity:0.7;">Pos 0</span>
         <span class="or-status replay-status" id="replay-status" style="margin-left:auto;font-size:9px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
         <button class="rc-btn" id="replay-pipeline-btn" style="padding:1px 4px;font-size:8px;opacity:0.6;" title="Toggle TrustLedger pipeline" onclick="ReplayController.togglePipeline()">TL</button>
-        <button class="rc-btn" style="padding:1px 4px;font-size:8px;opacity:0.7;" title="Pipeline dock: live telemetry + protection ledger" onclick="ReplayController.togglePipelineDock()">🛡</button>
+        <button class="rc-btn" style="padding:1px 4px;font-size:8px;opacity:0.7;" title="Pipeline dock: live telemetry + protection ledger" onclick="ReplayController.togglePipelineDock()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><path d="M12 2L3 6v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V6l-9-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 12 11 14 15 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
 
     <!-- Pipeline Dock — live telemetry + counterfactual protection ledger -->
     <div class="replay-pipeline-dock" id="replay-pipeline-dock" style="display:none;">
         <div class="rpd-head">
-            <span class="rpd-title">🛡 TrustLedger Pipeline — LIVE</span>
+            <span class="rpd-title"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-2px;" viewBox="0 0 24 24"><path d="M12 2L3 6v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V6l-9-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>TrustLedger Pipeline — LIVE</span>
             <span class="rpd-badge b-open" id="rpd-gate">GATE OPEN</span>
             <span class="rpd-stat" id="rpd-regime">--</span>
             <span class="rpd-stat" id="rpd-u">u=--</span>
             <span class="rpd-stat" id="rpd-mt">M_t=--</span>
             <span class="rpd-blocked" id="rpd-blocked">0 blocked</span>
             <span class="rpd-avoided" id="rpd-avoided">Avoided −$0.00</span>
-            <button class="rc-btn" style="margin-left:auto;font-size:9px;padding:1px 6px;" onclick="ReplayController.comparePipeline()">⚖ Compare ON vs OFF</button>
+            <button class="rc-btn" style="margin-left:auto;font-size:9px;padding:1px 6px;" onclick="ReplayController.comparePipeline()"><svg class="tv-icon tv-icon-sm" style="margin-right:3px; vertical-align:-1px;" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="4" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><polyline points="2 12 4 7 6 12" fill="none" stroke="currentColor" stroke-width="1.5"/><polyline points="18 12 20 7 22 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Compare ON vs OFF</button>
             <button class="rc-btn" style="font-size:9px;padding:1px 6px;" onclick="ReplayController.togglePipelineDock()">−</button>
         </div>
         <div class="rpd-body">
@@ -1152,7 +1340,7 @@
         <div class="patent-modal">
             <div class="patent-modal-head">
                 <h3>P-CRC Conformal Simulator — Volatility Shock Recovery</h3>
-                <button class="icon-btn-sm" onclick="closePatentModal('patent-pcrc-modal')">✕</button>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-pcrc-modal')"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </div>
             <p class="patent-modal-sub">Active closed-loop controller (P-CRC) vs EWMA prior-art baseline. Green = P-CRC interval, dashed red = EWMA. P-CRC adapts in 4 bars; EWMA takes 18.</p>
             <div class="patent-control-row">
@@ -1167,9 +1355,26 @@
                 <span id="target-cov-val">95%</span>
                 <button class="btn btn-primary btn-sm" id="btn-run-sim">▶ Run Sim</button>
             </div>
-                    <div class="patent-chart-box"><canvas id="pcrc-chart"></canvas></div>
+            <!-- Intuitive Visual Guide for Reviewers -->
+            <div style="background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; padding: 10px 14px; margin: 8px 0; font-size: 11px; line-height: 1.5; color: #cbd5e1;">
+                <div style="font-weight: 600; color: #38bdf8; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+                    <span><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-2px;" viewBox="0 0 24 24"><path d="M9 18h6m-4 3h2m-5-9a6 6 0 1 1 8 0c-1 1-1.5 2-1.5 3h-5c0-1-.5-2-1.5-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>How to Read This Chart (Conformal Safety Corridor):</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div>
+                        <strong style="color: #10b981;"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981; margin-right:4px;"></span>Green Lines (P-CRC):</strong> TrustLedger's adaptive risk tunnel. When a shock hits at <em>t=50</em>, it expands briefly to contain the shock and <strong>re-calibrates in just 4 bars</strong>.
+                    </div>
+                    <div>
+                        <strong style="color: #ef4444;"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#f43f5e; margin-right:4px;"></span>Red Dashed (EWMA Prior Art):</strong> Traditional risk bounds. It panics and blows open wide for <strong>18+ bars</strong>, causing unnecessary trade halts.
+                    </div>
+                </div>
+                <div style="margin-top: 4px; color: #94a3b8; font-style: italic;">
+                    <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#f0f2f5; margin-right:4px;"></span><strong>White Dots (y<sub>t</sub>):</strong> Real market outcome. Notice 96.5% of dots stay safely inside our Green Tunnel without needing a huge blown-out safety margin.
+                </div>
+            </div>
+            <div class="patent-chart-box"><canvas id="pcrc-chart"></canvas></div>
                     <div class="patent-control-row">
-                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToPCRC()">⚡ Use Live Replay Bar</button>
+                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToPCRC()"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-1px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>Use Live Replay Bar</button>
                         <span style="opacity:0.5;font-size:10px;">Feed the simulator the replay session's current uncertainty u and M_t.</span>
                     </div>
                     <div class="patent-kpi-row">
@@ -1186,7 +1391,7 @@
         <div class="patent-modal">
             <div class="patent-modal-head">
                 <h3>Meta-Cognitive Guardian — Self-Awareness Vector Hull (M_t)</h3>
-                <button class="icon-btn-sm" onclick="closePatentModal('patent-guardian-modal')">✕</button>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-guardian-modal')"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </div>
             <p class="patent-modal-sub">M_t = 1 − √(0.4(1−S<sub>feed</sub>)² + 0.4(1−S<sub>drift</sub>)² + 0.2(1−S<sub>regime</sub>)²). Below 0.65 the network-layer socket gate refuses the packet.</p>
             <div class="patent-guardian-grid">
@@ -1217,7 +1422,7 @@
                     </div>
                     <div class="patent-chart-box"><canvas id="guardian-radar-chart"></canvas></div>
                     <div class="patent-control-row">
-                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToGuardian()">⚡ Use Live Replay Bar</button>
+                        <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToGuardian()"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-1px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>Use Live Replay Bar</button>
                         <span style="opacity:0.5;font-size:10px;">Render the guardian hull from the replay session's live regime / u / M_t.</span>
                     </div>
                 </div>
@@ -1243,7 +1448,7 @@
         <div class="patent-modal">
             <div class="patent-modal-head">
                 <h3>R-EECR Evidential Fusion Studio — Dempster Conflict Discounter</h3>
-                <button class="icon-btn-sm" onclick="closePatentModal('patent-reecr-modal')">✕</button>
+                <button class="icon-btn-sm" onclick="closePatentModal('patent-reecr-modal')"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </div>
             <p class="patent-modal-sub">Regime entropy (H) modulates the Dempster conflict discount λ_t. Crank m₁ bull and m₂ bear up to trigger Zadeh's paradox — fused uncertainty grows and the guardian refuses.</p>
             <div class="patent-control-row">
@@ -1264,7 +1469,7 @@
             </div>
             <div class="patent-chart-box"><canvas id="reecr-fusion-chart"></canvas></div>
             <div class="patent-control-row">
-                <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToREECR()">⚡ Use Live Replay Bar</button>
+                <button class="btn btn-secondary btn-sm" onclick="applyLiveReplayToREECR()"><svg class="tv-icon tv-icon-sm" style="margin-right:4px; vertical-align:-1px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>Use Live Replay Bar</button>
                 <span style="opacity:0.5;font-size:10px;">Fuse the replay session's live regime masses m₁/m₂/m₃.</span>
             </div>
         </div>
@@ -1275,7 +1480,7 @@
         <div class="patent-modal">
             <div class="patent-modal-head">
                 <h3>Claims Docket — Live Empirical Benchmark Evidence</h3>
-                <button class="icon-btn-sm" id="close-claims-modal">✕</button>
+                <button class="icon-btn-sm" id="close-claims-modal"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </div>
             <p class="patent-modal-sub">Every rejection in the Final Office Action was overcome (§101, §102, §103, §112). Below are live-computed benchmark results from the backend — not hardcoded.</p>
             <div class="patent-claims-status">
@@ -1293,14 +1498,48 @@
         </div>
     </div>
 
+    <!-- Indicator Settings Modal -->
+    <div class="ind-modal-overlay" id="indicator-settings-modal" style="display:none;" onclick="if(event.target===this)closeIndicatorSettings()">
+        <div class="ind-modal-dialog">
+            <div class="ind-modal-head">
+                <h4 id="ind-settings-title">Indicator Settings</h4>
+                <button class="ind-modal-close" onclick="closeIndicatorSettings()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            </div>
+            <div class="ind-modal-body" id="ind-settings-body">
+                <!-- Dynamically generated fields -->
+            </div>
+            <div class="ind-modal-foot">
+                <button class="btn btn-secondary btn-sm" onclick="closeIndicatorSettings()">Cancel</button>
+                <button class="btn btn-primary btn-sm" onclick="applyIndicatorSettings()">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Indicator Code / Mathematical Formula Modal -->
+    <div class="ind-modal-overlay" id="indicator-code-modal" style="display:none;" onclick="if(event.target===this)closeIndicatorCode()">
+        <div class="ind-modal-dialog" style="width:480px;">
+            <div class="ind-modal-head">
+                <h4 id="ind-code-title">Indicator Source &amp; Mathematics</h4>
+                <button class="ind-modal-close" onclick="closeIndicatorCode()"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            </div>
+            <div class="ind-modal-body" id="ind-code-body" style="font-size:12px; line-height:1.5;">
+                <!-- Dynamically populated code & formula -->
+            </div>
+            <div class="ind-modal-foot">
+                <button class="btn btn-secondary btn-sm" onclick="closeIndicatorCode()">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
-    <script src="dag_renderer.js?v=20260818_phase8c_v3"></script>
-    <script src="orderflow_chart.js?v=20260818_phase8c_v3"></script>
-    <script src="replay_engine.js?v=20260818_phase8c_v3"></script>
-    <script src="workspace_engine.js?v=20260818_phase8c_v3"></script>
-    <script src="broker_engine.js?v=20260818_phase8c_v3"></script>
-    <script src="trading_engine.js?v=20260818_phase8c_v3"></script>
-    <script src="pane_chart_manager.js?v=20260818_phase8c_v3"></script>
-    <script src="app.js?v=20260818_phase8c_v3"></script>
+    <script src="dag_renderer.js?v=20260914_svg_v1"></script>
+    <script src="orderflow_chart.js?v=20260914_svg_v1"></script>
+    <script src="replay_engine.js?v=20260914_svg_v1"></script>
+    <script src="workspace_engine.js?v=20260914_svg_v1"></script>
+    <script src="broker_engine.js?v=20260914_svg_v1"></script>
+    <script src="trading_engine.js?v=20260914_svg_v1"></script>
+    <script src="pane_chart_manager.js?v=20260914_svg_v1"></script>
+    <script src="strategy_tester.js?v=20260914_svg_v1"></script>
+    <script src="app.js?v=20260914_svg_v1"></script>
 </body>
 </html>

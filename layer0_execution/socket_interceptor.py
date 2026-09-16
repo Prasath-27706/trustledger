@@ -10,6 +10,7 @@ import socket
 from dataclasses import dataclass, field
 from typing import Dict, Any, Optional, Tuple, Callable
 from layer0_execution.execution_gate import ExecutionGate, ExecutionRefusalPacketException
+from layer0_execution.ebpf_gate import EBPFExecutionGate
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth
 from layer3_regime.classifier import Regime
 
@@ -22,15 +23,21 @@ class SocketInterceptionResult:
     bytes_sent: int
     refusal_reason: Optional[str] = None
     metrics: Dict[str, float] = field(default_factory=dict)
+    ebpf_action: str = "XDP_PASS"
 
 
 class TCPSocketInterceptor:
     """
-    Inline Network Socket Interceptor.
+    Inline Network Socket Interceptor with in-kernel eBPF offload.
     Evaluates execution safety at sub-millisecond latency (< 1ms target) before socket sendall().
     """
-    def __init__(self, gate: Optional[ExecutionGate] = None) -> None:
+    def __init__(
+        self,
+        gate: Optional[ExecutionGate] = None,
+        ebpf_gate: Optional[EBPFExecutionGate] = None,
+    ) -> None:
         self.gate = gate or ExecutionGate()
+        self.ebpf_gate = ebpf_gate or EBPFExecutionGate()
 
     def inspect_and_send_packet(
         self,
@@ -40,13 +47,36 @@ class TCPSocketInterceptor:
         feed_health: MarketFeedHealth,
         conformal_radius: float,
         regime: Regime,
-        epistemic_uncertainty: float = 0.0
+        epistemic_uncertainty: float = 0.0,
+        vol_expansion_detected: Optional[bool] = None,
     ) -> SocketInterceptionResult:
         """
         Sub-millisecond inline packet inspection wrapper.
-        Intercepts outbound TCP bytes and suppresses socket sendall() if Guardian score M_t fails.
+        First passes through in-kernel eBPF filter (< 1us), then verifies Guardian M_t hull.
         """
         t_start = time.perf_counter()
+
+        # 1. Update & evaluate eBPF Line-Rate Kernel Gate
+        is_exp = vol_expansion_detected if vol_expansion_detected is not None else True
+        self.ebpf_gate.update_policy(
+            latency_ms=feed_health.latency_ms,
+            epistemic_u=epistemic_uncertainty,
+            vol_expansion=is_exp,
+            kill_switch=False,
+        )
+        ebpf_res = self.ebpf_gate.inspect_packet(raw_packet_bytes)
+
+        if ebpf_res.dropped:
+            t_end = time.perf_counter()
+            latency_us = (t_end - t_start) * 1_000_000.0
+            return SocketInterceptionResult(
+                dispatched=False,
+                latency_microseconds=latency_us,
+                bytes_sent=0,
+                refusal_reason=ebpf_res.reason or "EBPF_LINE_RATE_DROP",
+                metrics={"ebpf_latency_ns": ebpf_res.latency_nanoseconds},
+                ebpf_action=ebpf_res.action,
+            )
         
         # Guardian Inspection
         decision = self.gate.guardian.inspect_decision(

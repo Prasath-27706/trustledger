@@ -1,0 +1,77 @@
+{
+  "id": "20260910_120052_5e1550fd4894",
+  "timestamp": "2026-09-10 12:00:52",
+  "metadata": {
+    "strategy": "Gold Snap Clean Room v1.0",
+    "strategy_id": "GoldSnap",
+    "symbol": "XAUUSD",
+    "timeframe": "1H",
+    "start": "2023-01-01",
+    "end": "2026-09-03",
+    "mode": "pcrc",
+    "modeling": "intrabar",
+    "initial_balance": 10000.0,
+    "leverage": 100.0,
+    "spread": 0.35,
+    "commission": 0.0,
+    "source": "XAUUSD_1h.csv",
+    "bars": 21716,
+    "elapsed_seconds": 0.65
+  },
+  "report": {
+    "net_profit": 21442.62,
+    "gross_profit": 101454.32,
+    "gross_loss": 80011.7,
+    "profit_factor": 1.27,
+    "expected_payoff": 12.09,
+    "realized_rr": 0.97,
+    "total_trades": 1774,
+    "winning_trades": 1006,
+    "losing_trades": 768,
+    "win_rate": 56.71,
+    "loss_rate": 43.29,
+    "max_drawdown": 4818.5,
+    "max_drawdown_pct": 15.7,
+    "recovery_factor": 4.45,
+    "sharpe": 1.73,
+    "sortino": 1.79,
+    "calmar": 4.45,
+    "pbo": 0.491,
+    "toxic_fakeouts_suppressed": 0,
+    "commission_saved": 0.0,
+    "avg_win": 100.85,
+    "avg_loss": 104.18,
+    "avg_trade": 12.09,
+    "max_win_streak": 12,
+    "max_loss_streak": 13,
+    "bayesian_continual_learning": {
+      "total_updates": 21656,
+      "alpha_stream": [
+        34.4269,
+        1.0,
+        2.324
+      ],
+      "class_names": [
+        "trending",
+        "ranging",
+        "high_volatility"
+      ],
+      "streaming_total_evidence_S": 37.7509,
+      "streaming_uncertainty_u": 0.079468,
+      "kl_drift": 3.908057,
+      "decay_lambda": 0.98,
+      "gain_gamma": 0.5,
+      "last_updated_timestamp": 0.0
+    }
+  },
+  "params": {
+    "InpPivotWing": 1,
+    "InpRewardRisk": 1.4,
+    "InpTrailArmPrice": 1.6,
+    "InpSpread": 0.35,
+    "spread": 0.35,
+    "latency": 0.0,
+    "latency_ms": 0.0,
+    "slippage": 0.0
+  }
+}

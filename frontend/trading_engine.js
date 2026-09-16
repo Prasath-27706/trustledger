@@ -213,6 +213,21 @@ class OrderManager {
     async submitOrder(symbol, side, volume, options = {}) {
         const order = new TradeOrder(symbol, side, volume, options);
 
+        // Pre-trade Guardian & EDL Uncertainty / Expansion Gate (ADR 002)
+        const gateCheck = (typeof window !== 'undefined' && typeof window.checkTradeRefusalGate === 'function')
+            ? window.checkTradeRefusalGate()
+            : { approved: true };
+
+        if (!gateCheck.approved) {
+            order.transition(ORDER_STATE.REJECTED, { rejectReason: gateCheck.reason });
+            this.orders.push(order);
+            this._emit('orderRejected', { order, reason: gateCheck.reason });
+            if (typeof window !== 'undefined' && window.appendJournalLog) {
+                window.appendJournalLog(`[REFUSAL GATE] Order BLOCKED: ${gateCheck.reason}`, 'text-red');
+            }
+            return order;
+        }
+
         // Risk check
         const positions = this.broker.getPositions();
         const accountInfo = this.broker.getAccountInfo();

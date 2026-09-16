@@ -238,7 +238,7 @@ class DAGGraphRenderer {
             this.ctx.lineTo(midX - headlen * Math.cos(angle - Math.PI / 6), midY - headlen * Math.sin(angle - Math.PI / 6));
             this.ctx.moveTo(midX, midY);
             this.ctx.lineTo(midX - headlen * Math.cos(angle + Math.PI / 6), midY - headlen * Math.sin(angle + Math.PI / 6));
-            this.ctx.strokeStyle = isAnchorEdge ? '#00f2fe' : 'rgba(255, 255, 255, 0.3)';
+            this.ctx.strokeStyle = isAnchorEdge ? '#3b82f6' : 'rgba(255, 255, 255, 0.3)';
             this.ctx.stroke();
         });
 
@@ -252,13 +252,13 @@ class DAGGraphRenderer {
             let fillStyle = '#6366f1'; // evidence default
             if (node.type === 'clean') fillStyle = '#10b981';
             if (node.type === 'corrupt') fillStyle = '#ef4444';
-            if (isAnchor) fillStyle = '#00f2fe';
+            if (isAnchor) fillStyle = '#3b82f6';
 
             // Node Outer Glow
             if (isAnchor || isHovered) {
                 this.ctx.beginPath();
                 this.ctx.arc(node.x, node.y, 26 + Math.sin(this.pulsePhase) * 3, 0, Math.PI * 2);
-                this.ctx.fillStyle = isAnchor ? 'rgba(0, 242, 254, 0.25)' : 'rgba(255, 255, 255, 0.2)';
+                this.ctx.fillStyle = isAnchor ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255, 255, 255, 0.2)';
                 this.ctx.fill();
             }
 

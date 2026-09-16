@@ -4,13 +4,16 @@
   "num_classes": 3,
   "timeframe": "15m",
   "prediction_horizon": 10,
-  "label_definition": "forward-looking: TRENDING=efficiency>0.5, RANGING=efficiency<=0.3, HIGH_VOL=range>2xATR",
-  "training_samples": 143956,
-  "val_samples": 35989,
-  "holdout_samples": 19994,
-  "best_val_acc": 0.769818555669788,
-  "holdout_acc": 0.7236170851255377,
-  "vol_75th": 0.0006728927837684751,
+  "label_definition": "forward-looking horizon-normalized: TRENDING=efficiency>0.5, RANGING=efficiency<=0.5, HIGH_VOL=norm_ratio>1.25 or train q75 where norm_ratio=future_range/(sqrt(H)*ATR), hygiene_mask(atr>=1e-5)",
+  "training_samples": 13056,
+  "val_samples": 3264,
+  "holdout_samples": 1813,
+  "best_val_acc": 0.7503063725490197,
+  "holdout_acc": 0.7131825703254274,
+  "vol_75th": 0.0007292419322766364,
+  "norm_ratio_75th": 0.0005512391799129546,
+  "hygiene_kept": 18134,
+  "hygiene_removed": 1808,
   "feature_names": [
     "ATR/close",
     "ADX",
@@ -26,9 +29,9 @@
   "wf_folds": 5,
   "wf_holdout_pct": 0.1,
   "wf_fold_accs": [
-    0.7424768679318681,
-    0.7247492289310623,
-    0.6996860151713024,
-    0.769818555669788
+    0.6461397058823529,
+    0.7199754901960784,
+    0.7092524509803921,
+    0.7503063725490197
   ]
 }

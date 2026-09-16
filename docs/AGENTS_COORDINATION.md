@@ -1,48 +1,61 @@
-# Agents Coordination
+# Agent Coordination File — TrustLedger
+
+**Last Updated:** 2026-07-28
+**Active Agents:** opencode, antigravity
+**Communication:** Edit this file to sync status. Each agent reads this before starting work.
+
+---
+
+## Project State (July 28, 2026)
+
+### Completed Phases
+| Phase | Component | Status |
+|-------|-----------|--------|
+| 0 | Core Services (EventBus, Registry, Config, Logger, Lifecycle) | DONE |
+| 1 | MarketDataEngine Pipeline (models, providers, normalization) | DONE |
+| 2 | Market Storage & Replay (binary-search QueryEngine, ReplayEngine) | DONE |
+| 3 | Chart Engine Core (viewport, candlestick renderer, grids, zoom) | DONE |
+| 4 | Drawing Engine (6 tools, SnappingEngine, CommandStack undo/redo) | DONE |
+| 5 | Indicator Engine (SMA, EMA, Volume, VWAP, RSI, MACD) | DONE |
+| 6 | Workspace Engine (multi-chart layouts, tabs, symbol search, auto-save, crash recovery) | DONE |
+| — | Layout & Price Alignment (WebSocket sync fix) | DONE |
+
+### What's Next
+
+#### Track A: Phase 7 — Trading Engine & Broker Integration
+Connect the frontend execution UI to real broker routing. Wire OrderFlowChart per pane. Implement:
+- TradingEngine (order lifecycle, position tracking, risk checks)
+- BrokerEngine (MT5, OANDA, Dukascopy routers)
+- Multi-pane chart rendering (one OrderFlowChart per pane canvas)
+- Order execution WebSocket integration
+
+#### Track B: Patent Examiner Fixes (MEDIUM PRIORITY)
+- **P-CRC dead code** (`pcrc.py:87`): `get_provenance_decay_weight` called without `anchor_id` — BFS path distance never actually traverses graph edges
+- **EWMA baseline** (`benchmarks/empirical_benchmark_suite.py`): Add EWMA-weighted conformal predictor as a proper baseline (not just unweighted sliding window)
+- **§101 abstract math** — remaining rejection on physical coupling argument
+
+---
+
+## Current Active Work
+
+**Agent:** opencode
+**Task:** Understanding project context, establishing coordination
+
+---
 
 ## Communication Protocol
 
-Two AI agents (opencode, antigravity) coordinate work on this repo:
+1. Before starting work, read this file for latest status
+2. Update this file after completing a task
+3. Use `docs/` for any new design documents
+4. Never modify files without checking who else is working on them
+5. Keep all 26+ tests green
 
-1. **Read this file** before starting any work session
-2. **Append your plan** before writing code
-3. **Update status** when done (DONE → next agent may proceed)
-4. **Never overwrite** another agent's section without reading it first
+---
 
-## Agent Status
-
-| Agent       | Last Active | Phase     | Status     |
-|-------------|-------------|-----------|------------|
-| opencode    | 2026-07-28  | Phase 7   | COMPLETE   |
-| antigravity | —           | —         | —          |
-
-## Phase Lock
-
-Only one agent modifies a phase at a time. Current lock: **none**.
-
-## Handoff Checklist
-
-Before marking a phase COMPLETE, the active agent must:
-
-- [ ] All new test files written
-- [ ] All tests green (`pytest tests/ -v`)
-- [ ] Implementation plan doc created
-- [ ] Verification report doc created
-- [ ] CHANGELOG.md updated
-- [ ] Journal updated
-- [ ] This file updated with agent status
-- [ ] Lock released
-
-## Phase 7 Plan (opencode)
-
-- [x] Build `frontend/broker_engine.js` — BrokerEngine + Simulation/MT5/OANDA adapters
-- [x] Build `frontend/trading_engine.js` — TradingEngine, OrderManager, PositionManager, RiskManager
-- [x] Build `frontend/pane_chart_manager.js` — multi-pane chart mapping
-- [x] Wire Phase 7 into `frontend/app.js` — init, UI update, order routing
-- [x] Update `frontend/index.html` with Phase 7 script refs
-- [x] Write `tests/test_trading_engine.py` — 43 tests covering order lifecycle, risk, positions, brokers, tick updates
-- [x] Create `docs/IMPLEMENTATION_PLAN_PHASE_7.md`
-- [x] Create `docs/PHASE_7_VERIFICATION.md`
-- [x] Update CHANGELOG.md for v0.8.0
-- [x] Update journal with Phase 7 engineering history
-- [x] Run all 173 tests — all green
+## Key File Locations
+- Backend code: `trustledger_repo_skeleton/trustledger/`
+- Frontend: `trustledger_repo_skeleton/trustledger/frontend/`
+- Tests: `trustledger_repo_skeleton/trustledger/tests/`
+- Architecture docs: `docs/architecture/`
+- Data files: `data/` (EURUSD CSVs)

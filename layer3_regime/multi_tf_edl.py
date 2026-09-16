@@ -8,6 +8,7 @@ import json
 import numpy as np
 from typing import Dict, Optional
 from pathlib import Path
+from layer3_regime.bayesian_streaming import DirichletBayesianTracker
 
 _MODELS_ROOT = Path(__file__).resolve().parent.parent / "models"
 _TF_DIR = {"1m": "1m", "5m": "5m", "15m": "15m", "1H": "1h", "4H": "4h", "1D": "1d"}
@@ -22,10 +23,26 @@ def _softplus(z):
 
 
 class MultiTimeframeEDL:
-    """Per-timeframe EDL model manager."""
+    """Per-timeframe EDL model manager with Online Streaming Bayesian Continual Learning."""
 
-    def __init__(self):
+    def __init__(self, decay_lambda: float = 0.98, gain_gamma: float = 0.5):
         self._cache: Dict[str, dict] = {}
+        self._decay_lambda = decay_lambda
+        self._gain_gamma = gain_gamma
+        self._trackers: Dict[str, DirichletBayesianTracker] = {}
+
+    def get_tracker(self, timeframe: str, symbol: Optional[str] = None) -> DirichletBayesianTracker:
+        """Get or initialize the streaming Bayesian tracker for a symbol+timeframe pair."""
+        tf = timeframe.lower()
+        key = f"{symbol.upper().strip()}:{tf}" if symbol else tf
+        if key not in self._trackers:
+            self._trackers[key] = DirichletBayesianTracker(
+                num_classes=_K,
+                decay_lambda=self._decay_lambda,
+                gain_gamma=self._gain_gamma,
+                class_names=_REGIME_NAMES,
+            )
+        return self._trackers[key]
 
     def _load_tf(self, timeframe: str) -> Optional[dict]:
         if timeframe in self._cache:
@@ -53,12 +70,14 @@ class MultiTimeframeEDL:
         self._cache[timeframe] = entry
         return entry
 
-    def predict(self, features_4d: np.ndarray, timeframe: str) -> Optional[dict]:
+    def predict(self, features_4d: np.ndarray, timeframe: str, use_streaming: bool = True, symbol: Optional[str] = None) -> Optional[dict]:
         """
-        Run EDL inference for a specific timeframe.
+        Run EDL inference for a specific timeframe and symbol.
 
         features_4d: (4,) array of [ATR/close, ADX, RealVol, LogReturn]
                      ALREADY NORMALISED with the timeframe's own scaler.
+        use_streaming: Whether to fuse with the online streaming Bayesian prior.
+        symbol: Market symbol for isolated continual memory streams.
 
         Returns dict with regime, beliefs, uncertainty, OOD info, or None.
         """
@@ -76,13 +95,27 @@ class MultiTimeframeEDL:
         a2 = np.maximum(0, z2)
         logits = a2 @ W3 + b3
         evidence = _softplus(logits)
-        alphas = evidence + 1.0
-        S = float(np.sum(alphas))
-        u = _K / S
-        beliefs = {r: float(alphas[0, i] / S) for i, r in enumerate(_REGIME_NAMES)}
-        evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(_REGIME_NAMES)}
-        max_idx = int(np.argmax(alphas))
-        predicted_regime = _REGIME_NAMES[max_idx]
+
+        if use_streaming:
+            tracker = self.get_tracker(timeframe, symbol=symbol)
+            alpha_eff, S, u, _ = tracker.fuse(evidence[0])
+            beliefs = {r: float(alpha_eff[i] / S) for i, r in enumerate(_REGIME_NAMES)}
+            evidence_dict = {r: float(alpha_eff[i]) for i, r in enumerate(_REGIME_NAMES)}
+            max_idx = int(np.argmax(alpha_eff))
+            predicted_regime = _REGIME_NAMES[max_idx]
+            kl_drift = tracker.compute_kl_drift()
+            streaming_active = True
+        else:
+            alphas = evidence + 1.0
+            S = float(np.sum(alphas))
+            u = _K / S
+            beliefs = {r: float(alphas[0, i] / S) for i, r in enumerate(_REGIME_NAMES)}
+            evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(_REGIME_NAMES)}
+            max_idx = int(np.argmax(alphas))
+            predicted_regime = _REGIME_NAMES[max_idx]
+            kl_drift = 0.0
+            streaming_active = False
+
         raw_z = (x[0] - 0)  # already normalised, so x IS the z-score
         ood_score = float(np.mean(np.abs(raw_z)))
         if ood_score > 3.0:
@@ -102,13 +135,15 @@ class MultiTimeframeEDL:
             "ood_score": round(ood_score, 4),
             "distribution_status": dist_status,
             "model_timeframe": timeframe,
+            "bayesian_kl_drift": round(kl_drift, 6),
+            "streaming_active": streaming_active,
         }
 
     def predict_raw(self, atr_close: float, adx: float, rv: float, lr: float,
-                    timeframe: str) -> Optional[dict]:
+                    timeframe: str, use_streaming: bool = True, symbol: Optional[str] = None) -> Optional[dict]:
         """Convenience: predict from raw (un-normalised) feature values."""
         raw = np.array([atr_close, adx, rv, lr], dtype=np.float64)
-        return self.predict(raw, timeframe)
+        return self.predict(raw, timeframe, use_streaming=use_streaming, symbol=symbol)
 
     def list_available(self):
         """Return list of timeframes with trained models."""

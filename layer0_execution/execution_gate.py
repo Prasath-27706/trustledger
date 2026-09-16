@@ -33,6 +33,7 @@ class ExecutionGate:
         regime: Regime,
         *args: Any,
         epistemic_uncertainty: float = 0.0,
+        vol_expansion_detected: Optional[bool] = None,
         **kwargs: Any
     ) -> Any:
         """
@@ -44,7 +45,8 @@ class ExecutionGate:
             feed_health=feed_health,
             conformal_radius=conformal_radius,
             regime=regime,
-            epistemic_uncertainty=epistemic_uncertainty
+            epistemic_uncertainty=epistemic_uncertainty,
+            vol_expansion_detected=vol_expansion_detected
         )
 
         if not decision.approved:

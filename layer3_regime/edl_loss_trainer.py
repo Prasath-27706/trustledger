@@ -1,6 +1,7 @@
 """
 Layer 3 — Dirichlet Evidential Deep Learning (EDL) Loss & Trainer
-Sensoy et al. (2018) + Deng et al. (2023) Dirichlet Evidential Loss.
+Sensoy et al. (2018) + Deng et al. (2023) Dirichlet Evidential Loss
+with KL true-class evidence masking (tilde_alpha = y + (1-y)⊙alpha) per Sensoy Sec 3.3.
 
 Architecture: 5 -> 16 (ReLU) -> 16 (ReLU) -> 3 (softplus -> Dirichlet alpha)
 Backprop: analytical chain rule through ReLU + linear layers.
@@ -159,12 +160,13 @@ class DirichletEvidentialModel:
         var = np.sum((probs * (1.0 - probs)) / (S + 1.0), axis=1, keepdims=True)
         mse = float(np.mean(err_sq + var))
 
-        # KL
+        # KL — Sensoy et al. true-class evidence masking: tilde_alpha_k = y_k + (1 - y_k) * alpha_k
+        # Prevents KL penalty from suppressing evidence for the true class when p_true ~ 1.0
         K = self.K
-        ta = Y_onehot + (1.0 - Y_onehot) * alphas
-        tS = np.sum(ta, axis=1, keepdims=True)
-        t1 = lgamma_approx(tS) - lgamma_approx(np.array([K])) - np.sum(lgamma_approx(ta), axis=1, keepdims=True)
-        t2 = np.sum((ta - 1.0) * (digamma(ta) - digamma(tS)), axis=1, keepdims=True)
+        tilde_alpha = Y_onehot + (1.0 - Y_onehot) * alphas  # y_k + (1 - y_k) ⊙ alpha_k
+        tS = np.sum(tilde_alpha, axis=1, keepdims=True)
+        t1 = lgamma_approx(tS) - lgamma_approx(np.array([K])) - np.sum(lgamma_approx(tilde_alpha), axis=1, keepdims=True)
+        t2 = np.sum((tilde_alpha - 1.0) * (digamma(tilde_alpha) - digamma(tS)), axis=1, keepdims=True)
         kl = float(np.mean(t1 + t2))
 
         return mse + kl_weight * kl, mse, kl, probs
