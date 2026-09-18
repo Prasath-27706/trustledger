@@ -105,6 +105,70 @@ function initApp() {
         }
     }
 
+    // Restore session active symbol, timeframe, and chart type from localStorage
+    try {
+        const savedSym = localStorage.getItem('trustledger_active_symbol');
+        const savedTf = localStorage.getItem('trustledger_active_timeframe');
+        const savedType = localStorage.getItem('trustledger_active_chart_type');
+
+        const chart = getChartInstance();
+
+        if (savedSym) {
+            const dropdown = document.getElementById('symbol-dropdown');
+            const input = document.getElementById('symbol-input');
+            if (dropdown) dropdown.value = savedSym;
+            if (input) input.value = savedSym;
+            const title = document.getElementById('chart-title-asset');
+            if (title) title.textContent = savedSym;
+            const detailsSymbol = document.getElementById('details-symbol-title');
+            if (detailsSymbol) detailsSymbol.textContent = savedSym;
+            if (chart && chart.symbol !== savedSym) {
+                chart.symbol = savedSym;
+            }
+        }
+
+        if (savedTf) {
+            if (chart && chart.timeframe !== savedTf) {
+                chart.timeframe = savedTf;
+            }
+            let matchedQuickBtn = false;
+            document.querySelectorAll('.tv-tf-btn').forEach(btn => {
+                if (btn.id === 'tf-dropdown-btn') return;
+                const bTf = btn.getAttribute('data-tf') || btn.textContent.trim();
+                if (bTf.toLowerCase() === savedTf.toLowerCase()) {
+                    btn.classList.add('active');
+                    matchedQuickBtn = true;
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            document.querySelectorAll('.tf-item').forEach(item => {
+                const itemTf = item.getAttribute('data-tf') || '';
+                if (itemTf.toLowerCase() === savedTf.toLowerCase()) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+            const arrowBtn = document.getElementById('tf-dropdown-btn');
+            if (arrowBtn) {
+                if (!matchedQuickBtn) {
+                    arrowBtn.classList.add('active');
+                    arrowBtn.textContent = `${savedTf} ▼`;
+                } else {
+                    arrowBtn.classList.remove('active');
+                    arrowBtn.textContent = '▼';
+                }
+            }
+        }
+
+        if (savedType && typeof selectChartType === 'function') {
+            selectChartType(savedType);
+        }
+    } catch (e) {
+        console.warn('Session state restore failed:', e);
+    }
+
     // Restore saved indicators and populate TradingView legend
     try {
         if (typeof restoreIndicatorsState === 'function') {
@@ -114,8 +178,9 @@ function initApp() {
         console.warn('Failed to restore indicators:', e);
     }
 
-    // Populate initial DOM sample table
-    renderDOMTableSample();
+    // Connect and stream real Level 2 DOM
+    startRealDOMStream();
+
 
     // Fetch broker symbols
     try {
@@ -291,38 +356,89 @@ if (document.readyState === 'loading') {
     initApp();
 }
 
-function renderDOMTableSample() {
-    const body = document.getElementById('dom-ladder-body');
-    if (!body) return;
+let domStreamWs = null;
+let currentDOMDepth = 10;
 
-    const base = 1.0850;
-    let html = '';
-    // Asks (Sell Orders)
-    for (let i = 5; i >= 1; i--) {
-        const p = (base + i * 0.0001).toFixed(4);
-        const sz = Math.round(50 + Math.random() * 250);
-        html += `
-            <tr class="dom-ask-row">
-                <td class="highlight-red">${sz}</td>
-                <td class="price-cell font-mono">${p}</td>
-                <td></td>
-            </tr>
-        `;
-    }
-    // Bids (Buy Orders)
-    for (let i = 0; i < 5; i++) {
-        const p = (base - i * 0.0001).toFixed(4);
-        const sz = Math.round(50 + Math.random() * 250);
-        html += `
-            <tr class="dom-bid-row">
-                <td></td>
-                <td class="price-cell font-mono">${p}</td>
-                <td class="highlight-green">${sz}</td>
-            </tr>
-        `;
-    }
-    body.innerHTML = html;
+function changeDOMDepth(depth) {
+    currentDOMDepth = parseInt(depth, 10) || 10;
+    startRealDOMStream();
 }
+window.changeDOMDepth = changeDOMDepth;
+
+function fetchRealDOM(symbol) {
+    const input = document.getElementById('symbol-input');
+    const dropdown = document.getElementById('symbol-dropdown');
+    const sym = symbol || (input && input.value) || (dropdown && dropdown.value) || 'BTCUSD';
+    const apiBase = (window.location.origin.includes('8000') ? window.location.origin : 'http://localhost:8000');
+    
+    fetch(`${apiBase}/api/v1/market/l2/snapshot?symbol=${encodeURIComponent(sym)}&limit=${currentDOMDepth}`)
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'success' && res.data) {
+                const bids = (res.data.bids || []).map(b => [b.price, b.size]);
+                const asks = (res.data.asks || []).map(a => [a.price, a.size]);
+                updateDOMTable(bids, asks);
+                const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+                if (chart && typeof chart.addL2Depth === 'function') {
+                    chart.addL2Depth(bids, asks);
+                }
+            }
+        })
+        .catch(err => console.warn('[DOM] Initial snapshot fetch error', err));
+}
+
+function startRealDOMStream(symbol) {
+    const input = document.getElementById('symbol-input');
+    const dropdown = document.getElementById('symbol-dropdown');
+    const sym = symbol || (input && input.value) || (dropdown && dropdown.value) || 'BTCUSD';
+    const apiBase = (window.location.origin.includes('8000') ? window.location.origin : 'http://localhost:8000');
+    const wsBase = apiBase.replace(/^http/, 'ws');
+
+    if (domStreamWs) {
+        try { domStreamWs.close(); } catch (e) {}
+        domStreamWs = null;
+    }
+
+    // Fetch immediate snapshot first
+    fetchRealDOM(sym);
+
+    try {
+        domStreamWs = new WebSocket(`${wsBase}/api/v1/market/l2/ws/${encodeURIComponent(sym)}?depth=${currentDOMDepth}`);
+        domStreamWs.onmessage = (evt) => {
+            try {
+                const msg = JSON.parse(evt.data);
+                if (msg && msg.data) {
+                    const bids = (msg.data.bids || []).map(b => [b.price, b.size]);
+                    const asks = (msg.data.asks || []).map(a => [a.price, a.size]);
+                    updateDOMTable(bids, asks);
+                    const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+                    if (chart && typeof chart.addL2Depth === 'function') {
+                        chart.addL2Depth(bids, asks);
+                    }
+                }
+            } catch (err) {}
+        };
+        domStreamWs.onerror = () => {
+            fetchRealDOM(sym);
+        };
+    } catch (e) {
+        fetchRealDOM(sym);
+    }
+}
+
+// Global Ctrl+D shortcut to toggle right-sidebar DOM tab
+document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const activeTab = document.querySelector('.panel-tab-content.active');
+        if (activeTab && activeTab.id === 'tab-content-dom') {
+            if (typeof switchRightTab === 'function') switchRightTab('watchlist');
+        } else {
+            if (typeof switchRightTab === 'function') switchRightTab('dom');
+        }
+    }
+});
+
 
 /* ==========================================================================
    1. Tab Navigation & Modal Inspector Logic
@@ -1214,8 +1330,13 @@ function onSymbolSelectChange() {
 
     const title = document.getElementById('chart-title-asset');
     if (title) title.textContent = symbol;
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
+    }
+    startRealDOMStream(symbol);
     console.log(`Instrument switched to: ${symbol}`);
 }
+
 
 window.toggleChartTypePanel = function(e) {
     if (e && e.stopPropagation) e.stopPropagation();
@@ -1284,6 +1405,9 @@ window.selectChartType = function(type) {
 
     const panel = document.getElementById('charttype-panel');
     if (panel) panel.style.display = 'none';
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_active_chart_type', type); } catch (e) {}
+    }
     console.log(`Chart type switched to: ${type}`);
 };
 
@@ -1384,6 +1508,9 @@ window.switchTimeframe = function(tf) {
     }
 
     console.log(`Timeframe switched to: ${normTf}`);
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_active_timeframe', normTf); } catch (e) {}
+    }
     initLiveWebSocket();
 };
 
@@ -1466,6 +1593,9 @@ window.selectWatchlistItem = function(symbol) {
 
     const detailsSymbol = document.getElementById('details-symbol-title');
     if (detailsSymbol) detailsSymbol.textContent = symbol;
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
+    }
 
     const basePrices = {
         'EURUSD': '1.08504',
@@ -2597,48 +2727,114 @@ function initOrderFlowWebSocket() {
     };
 }
 
-// Dynamic DOM table generator with green/red volumetric sizing
+// Dynamic DOM table generator with clean 3-column layout, depth bars, OBI, and spread
 function updateDOMTable(bids, asks) {
     const tbody = document.getElementById('dom-ladder-body');
-    if (!tbody) return;
+    if (!tbody || !bids || !asks) return;
+
+    const maxLevels = currentDOMDepth || 10;
+    const sortedBids = [...bids].sort((a, b) => b[0] - a[0]).slice(0, maxLevels);
+    const sortedAsks = [...asks].sort((a, b) => a[0] - b[0]).slice(0, maxLevels); // lowest ask to highest ask
+
+    const bestBid = sortedBids[0] ? Number(sortedBids[0][0]) : null;
+    const bestAsk = sortedAsks[0] ? Number(sortedAsks[0][0]) : null;
+
+    // Determine precision digits
+    const samplePrice = bestBid || bestAsk || 0;
+    let digits = 4;
+    if (samplePrice >= 1000) digits = 2;
+    else if (samplePrice >= 1) digits = 4;
+    else digits = 5;
+
+    // Calculate depth sums and OBI
+    let sumBidVol = 0, sumAskVol = 0;
+    sortedBids.forEach(b => { sumBidVol += (Number(b[1]) || 0); });
+    sortedAsks.forEach(a => { sumAskVol += (Number(a[1]) || 0); });
+
+    const totalVol = sumBidVol + sumAskVol;
+    const obi = totalVol > 0 ? (sumBidVol - sumAskVol) / totalVol : 0; // [-1.0, 1.0]
+    const obiPct = Math.min(100, Math.max(0, Math.round(((obi + 1) / 2) * 100)));
+
+    // Update Telemetry chips
+    const bestBidEl = document.getElementById('sidebar-dom-best-bid');
+    const bestAskEl = document.getElementById('sidebar-dom-best-ask');
+    const spreadEl = document.getElementById('sidebar-dom-spread');
+    const obiLabelEl = document.getElementById('sidebar-dom-obi');
+    const obiFillEl = document.getElementById('sidebar-dom-obi-fill');
+
+    if (bestBid != null && bestBidEl) bestBidEl.textContent = bestBid.toFixed(digits);
+    if (bestAsk != null && bestAskEl) bestAskEl.textContent = bestAsk.toFixed(digits);
+
+    let spreadPts = 0;
+    if (bestBid != null && bestAsk != null) {
+        spreadPts = Math.max(0, bestAsk - bestBid);
+        const mid = (bestAsk + bestBid) / 2;
+        const spreadBps = mid > 0 ? ((spreadPts / mid) * 10000).toFixed(1) : '0.0';
+        if (spreadEl) spreadEl.textContent = `${spreadPts.toFixed(digits)} (${spreadBps} bps)`;
+    }
+
+    if (obiLabelEl) {
+        obiLabelEl.textContent = `OBI: ${obi >= 0 ? '+' : ''}${obi.toFixed(4)}`;
+    }
+    if (obiFillEl) {
+        obiFillEl.style.width = `${obiPct}%`;
+        obiFillEl.style.backgroundColor = obi >= 0 ? '#10b981' : '#ef4444';
+    }
+
+    // Proportional volume bar sizing
+    const allSizes = [...sortedBids.map(b => Number(b[1]) || 0), ...sortedAsks.map(a => Number(a[1]) || 0)];
+    const maxSize = Math.max(...allSizes, 0.0001);
+
+    const fmtSize = (s) => (s >= 100 ? s.toFixed(1) : (s >= 1 ? s.toFixed(2) : s.toFixed(4)));
 
     let html = '';
-    const digits = orderFlowChartInstance ? orderFlowChartInstance.getDigitsForSymbol() : 4;
-    
-    // Asks (Sells) - highest price to lowest price
-    const sortedAsks = [...asks].sort((a, b) => b[0] - a[0]);
-    sortedAsks.forEach(ask => {
-        const priceVal = ask[0];
-        const price = priceVal.toFixed(digits);
-        const size = ask[1];
-        const askPct = Math.min(100, (size / 300) * 100);
+
+    // Asks: displayed from highest price down to lowest ask
+    const displayAsks = [...sortedAsks].sort((a, b) => b[0] - a[0]);
+    displayAsks.forEach(ask => {
+        const priceVal = Number(ask[0]);
+        const priceStr = priceVal.toFixed(digits);
+        const sizeNum = Number(ask[1]) || 0;
+        const sizeStr = fmtSize(sizeNum);
+        const askPct = Math.min(100, Math.max(4, Math.round((sizeNum / maxSize) * 100)));
         html += `
             <tr onclick="populateDOMPrice(${priceVal})">
-                <td class="dom-ask-vol" style="--val-pct: ${askPct}%">${size}</td>
-                <td class="dom-price down">${price}</td>
-                <td class="dom-bid-vol" style="--val-pct: 0%"></td>
+                <td class="dom-ask-vol has-bar" style="--val-pct: ${askPct}%;">${sizeStr}</td>
+                <td class="dom-price down">${priceStr}</td>
+                <td class="dom-bid-vol"></td>
             </tr>
         `;
     });
 
-    // Bids (Buys) - highest price to lowest price
-    const sortedBids = [...bids].sort((a, b) => b[0] - a[0]);
+    // Center spread divider
+    if (bestBid != null && bestAsk != null) {
+        const midVal = ((bestBid + bestAsk) / 2).toFixed(digits);
+        html += `
+            <tr class="dom-spread-row">
+                <td colspan="3">Spread: ${spreadPts.toFixed(digits)} • Mid: ${midVal}</td>
+            </tr>
+        `;
+    }
+
+    // Bids: displayed from highest bid down to lowest bid
     sortedBids.forEach(bid => {
-        const priceVal = bid[0];
-        const price = priceVal.toFixed(digits);
-        const size = bid[1];
-        const bidPct = Math.min(100, (size / 300) * 100);
+        const priceVal = Number(bid[0]);
+        const priceStr = priceVal.toFixed(digits);
+        const sizeNum = Number(bid[1]) || 0;
+        const sizeStr = fmtSize(sizeNum);
+        const bidPct = Math.min(100, Math.max(4, Math.round((sizeNum / maxSize) * 100)));
         html += `
             <tr onclick="populateDOMPrice(${priceVal})">
-                <td class="dom-ask-vol" style="--val-pct: 0%"></td>
-                <td class="dom-price up">${price}</td>
-                <td class="dom-bid-vol" style="--val-pct: ${bidPct}%">${size}</td>
+                <td class="dom-ask-vol"></td>
+                <td class="dom-price up">${priceStr}</td>
+                <td class="dom-bid-vol has-bar" style="--val-pct: ${bidPct}%;">${sizeStr}</td>
             </tr>
         `;
     });
 
     tbody.innerHTML = html;
 }
+
 
 // Click on DOM price level to pre-fill Buy/Sell limit ticket
 function populateDOMPrice(price) {
@@ -4188,7 +4384,11 @@ window.switchRightTab = function (tabId) {
         GateUI.refreshAudit();
         MechanismUI.refresh();
     }
+    if (tabId === 'dom' && typeof startRealDOMStream === 'function') {
+        startRealDOMStream();
+    }
 };
+
 
 (function bootMonitors() {
     if (document.getElementById('tab-content-monitors')) {

@@ -154,6 +154,7 @@
             <button class="tv-hdr-btn" id="hdr-replay-btn"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24" style="margin-right:2px;"><polygon points="6 4 19 12 6 20" fill="currentColor" stroke="none"/></svg> Replay</button>
             <button class="tv-hdr-btn" id="tester-toggle-btn" onclick="StrategyTester.toggle()" title="Strategy Tester (Ctrl+T)"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg> Strategy Tester</button>
             <span class="bt-mode-badge" id="bt-mode-badge" style="display:none">[BACKTEST]</span>
+
             <button class="tv-hdr-btn bt-exit-btn" id="bt-exit-btn" style="display:none" onclick="ReplayController.exitReplay()" title="Leave backtest and return to live data"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Exit Backtest</button>
             <div class="header-divider"></div>
             <div class="layout-mode-group" id="layout-mode-group"></div>
@@ -355,15 +356,52 @@
             <!-- TAB 2: Depth of Market (DOM) -->
             <div class="panel-tab-content" id="tab-content-dom">
                 <div class="panel-header-sm">
-                    <span class="panel-title">Depth of Market (DOM)</span>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span class="panel-title">Depth of Market</span>
+                        <span class="dom-status-badge live" id="sidebar-dom-status">L2 LIVE</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <select id="sidebar-dom-depth" class="dom-select" onchange="changeDOMDepth(this.value)" title="Visible Levels">
+                            <option value="10" selected>10 Levels</option>
+                            <option value="15">15 Levels</option>
+                            <option value="25">25 Levels</option>
+                        </select>
+                    </div>
                 </div>
+
+                <!-- Telemetry & OBI Meter -->
+                <div class="dom-telemetry-strip">
+                    <div class="dom-stat-chip">
+                        <span class="dom-stat-lbl">Best Bid</span>
+                        <strong class="dom-stat-val bid-text" id="sidebar-dom-best-bid">—</strong>
+                    </div>
+                    <div class="dom-stat-chip">
+                        <span class="dom-stat-lbl">Spread</span>
+                        <strong class="dom-stat-val" id="sidebar-dom-spread">—</strong>
+                    </div>
+                    <div class="dom-stat-chip">
+                        <span class="dom-stat-lbl">Best Ask</span>
+                        <strong class="dom-stat-val ask-text" id="sidebar-dom-best-ask">—</strong>
+                    </div>
+                </div>
+
+                <div class="dom-obi-box">
+                    <div class="dom-obi-header">
+                        <span class="dom-stat-lbl">Order Book Imbalance</span>
+                        <span class="dom-obi-label" id="sidebar-dom-obi">OBI: 0.0000</span>
+                    </div>
+                    <div class="dom-obi-bar-track">
+                        <div class="dom-obi-bar-fill" id="sidebar-dom-obi-fill" style="width: 50%;"></div>
+                    </div>
+                </div>
+
                 <div class="dom-table-wrapper">
                     <table class="dom-table">
                         <thead>
                             <tr>
-                                <th>Asks (Sell)</th>
-                                <th>Price</th>
-                                <th>Bids (Buy)</th>
+                                <th class="dom-th-ask">Asks (Sell)</th>
+                                <th class="dom-th-price">Price</th>
+                                <th class="dom-th-bid">Bids (Buy)</th>
                             </tr>
                         </thead>
                         <tbody id="dom-ladder-body">
@@ -710,7 +748,10 @@
         <div class="st-progress" id="st-progress" style="display:none"><div class="st-progress-bar"><div class="st-progress-fill" id="st-progress-fill"></div></div><span class="st-progress-lbl" id="st-progress-lbl">Running…</span></div>
     </section>
 
+
+
     <!-- Bottom Drawer (collapsed by default: chart-priority) -->
+
     <section class="tv-bottom-drawer collapsed" id="tv-bottom-drawer">
         <div class="drawer-header-tabs">
             <button class="drawer-tab-btn active" id="btn-drawertab-positions" onclick="switchDrawerTab('positions')">Active Positions & Orders</button>
@@ -1541,5 +1582,15 @@
     <script src="pane_chart_manager.js?v=20260914_svg_v1"></script>
     <script src="strategy_tester.js?v=20260914_svg_v1"></script>
     <script src="app.js?v=20260914_svg_v1"></script>
+    <script src="dag_renderer.js?v=20260918_zoom_persist"></script>
+    <script src="orderflow_chart.js?v=20260918_zoom_persist"></script>
+    <script src="replay_engine.js?v=20260918_zoom_persist"></script>
+    <script src="workspace_engine.js?v=20260918_zoom_persist"></script>
+    <script src="broker_engine.js?v=20260918_zoom_persist"></script>
+    <script src="trading_engine.js?v=20260918_zoom_persist"></script>
+    <script src="pane_chart_manager.js?v=20260918_zoom_persist"></script>
+    <script src="strategy_tester.js?v=20260918_zoom_persist"></script>
+    <script src="app.js?v=20260918_zoom_persist"></script>
+
 </body>
 </html>

@@ -33,6 +33,10 @@ class PaneChartManager {
         // Sync starting instrument and timeframe configurations
         const targetSymbol = options.symbol || 'EURUSD';
         const targetTimeframe = options.timeframe || '1m';
+        const savedSym = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_symbol') : null;
+        const savedTf = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_timeframe') : null;
+        const targetSymbol = options.symbol || savedSym || 'EURUSD';
+        const targetTimeframe = options.timeframe || savedTf || '1m';
         chart.symbol = targetSymbol;
         chart.timeframe = targetTimeframe;
         chart.bars = [];

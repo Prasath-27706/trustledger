@@ -26,6 +26,12 @@ class PaneState {
         this.symbol = DEFAULT_SYMBOL;
         this.timeframe = DEFAULT_TIMEFRAME;
         this.chartType = 'candles';
+        const savedSym = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_symbol') : null;
+        const savedTf = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_timeframe') : null;
+        const savedType = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_chart_type') : null;
+        this.symbol = savedSym || DEFAULT_SYMBOL;
+        this.timeframe = savedTf || DEFAULT_TIMEFRAME;
+        this.chartType = savedType || 'candles';
         this.indicators = [];
         this.drawings = [];
         this.viewport = {
@@ -190,6 +196,13 @@ class WorkspaceManager {
         // If no workspaces, create default
         if (this.workspaces.length === 0) {
             this.createWorkspace('EURUSD', 'EURUSD');
+            const savedSym = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_symbol') : null;
+            const initialSym = savedSym || DEFAULT_SYMBOL;
+            const ws = this.createWorkspace(initialSym, initialSym);
+            if (ws && ws.panes && ws.panes[0]) {
+                const savedTf = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_timeframe') : null;
+                if (savedTf) ws.panes[0].timeframe = savedTf;
+            }
         }
 
         // Start auto-save
@@ -241,6 +254,9 @@ class WorkspaceManager {
         ws.name = symbol;
         if (ws.panes && ws.panes.length > 0) {
             ws.panes[0].symbol = symbol;
+        }
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
         }
         this.modifiedAt = Date.now();
         this._emit('tabUpdated', { workspaceId: ws.id, symbol });
@@ -299,6 +315,9 @@ class WorkspaceManager {
         const ws = this.getActiveWorkspace();
         if (!ws) return;
         ws.updatePaneSymbol(paneId, symbol);
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
+        }
         this._emit('paneUpdated', { workspaceId: ws.id, paneId, symbol });
     }
 
@@ -306,6 +325,9 @@ class WorkspaceManager {
         const ws = this.getActiveWorkspace();
         if (!ws) return;
         ws.updatePaneTimeframe(paneId, tf);
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_timeframe', tf); } catch (e) {}
+        }
         this._emit('paneUpdated', { workspaceId: ws.id, paneId, timeframe: tf });
     }
 
@@ -506,6 +528,9 @@ class WorkspaceUIBridge {
                 }
                 const activePane = w.panes && w.panes[0] ? w.panes[0] : null;
                 const targetSym = (activePane && activePane.symbol) ? activePane.symbol : (w.name || 'EURUSD');
+                if (typeof localStorage !== 'undefined') {
+                    try { localStorage.setItem('trustledger_active_symbol', targetSym); } catch (e) {}
+                }
 
                 const dropdown = document.getElementById('symbol-dropdown');
                 const input = document.getElementById('symbol-input');

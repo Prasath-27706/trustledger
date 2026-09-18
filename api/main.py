@@ -3314,9 +3314,24 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
                                         await queue.put(upd)
                             except Exception:
                                 pass
+
+                            # Emit real Level 2 depth update for active symbol
+                            try:
+                                l2_snap = await _L2_PROVIDER.get_depth_async(req_symbol, limit=10)
+                                if l2_snap:
+                                    await queue.put({
+                                        "event": "l2_update",
+                                        "symbol": req_symbol,
+                                        "bids": [[lvl.price, lvl.size] for lvl in l2_snap.bids],
+                                        "asks": [[lvl.price, lvl.size] for lvl in l2_snap.asks],
+                                        "timestamp": l2_snap.timestamp.isoformat(),
+                                    })
+                            except Exception:
+                                pass
                     except Exception:
                         pass
                     await asyncio.sleep(0.5)
+
         except asyncio.CancelledError:
             pass
         except Exception:
@@ -3332,5 +3347,66 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
                 break
     finally:
         reader.cancel()
+
+
+# ---------------------------------------------------------------------------
+# Level 2 (Order Book & Depth of Market) Endpoints
+# ---------------------------------------------------------------------------
+from fastapi import WebSocketDisconnect
+from layer1_data.providers.binance_l2 import BinanceLevel2Provider, normalize_symbol
+
+_L2_PROVIDER = BinanceLevel2Provider()
+
+@app.get("/api/v1/market/l2/snapshot")
+async def get_level2_snapshot(symbol: str = "BTCUSDT", limit: int = 20):
+    """
+    Returns a Level 2 Order Book snapshot and microstructural metrics
+    (Best Bid/Ask, Spread, Microprice, Order Book Imbalance, cumulative depth).
+    """
+    norm_sym = normalize_symbol(symbol)
+    snap = await _L2_PROVIDER.get_depth_async(norm_sym, limit=limit)
+    if not snap:
+        return {"status": "error", "message": f"Unable to fetch Level 2 depth for {symbol}"}
+    metrics = _L2_PROVIDER.compute_microstructure_metrics(snap)
+    return {"status": "success", "data": metrics}
+
+
+@app.websocket("/api/v1/market/l2/ws/{symbol}")
+async def level2_websocket(websocket: WebSocket, symbol: str, depth: int = 20):
+    """
+    Real-time streaming Level 2 order book updates over WebSocket.
+    Pushes live DOM ladder levels, spread, and OBI to the frontend.
+    """
+    await websocket.accept()
+    norm_sym = normalize_symbol(symbol)
+    try:
+        # Send immediate initial snapshot so UI renders instantly
+        snap = await _L2_PROVIDER.get_depth_async(norm_sym, limit=depth)
+        if snap:
+            await websocket.send_json({
+                "type": "l2_snapshot",
+                "data": _L2_PROVIDER.compute_microstructure_metrics(snap)
+            })
+
+        # Stream live depth updates
+        async for metrics in _L2_PROVIDER.stream_depth_ws(norm_sym, depth=depth, speed="100ms"):
+            try:
+                await websocket.send_json({
+                    "type": "l2_update",
+                    "data": metrics
+                })
+            except Exception:
+                break
+            await asyncio.sleep(0.1)  # Throttle to max 10 fps to prevent frontend DOM thrashing
+    except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        logger.warning(f"Level 2 WebSocket error for {norm_sym}: {e}")
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+
 
 

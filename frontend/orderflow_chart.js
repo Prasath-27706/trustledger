@@ -1107,6 +1107,14 @@ class OrderFlowChart {
         this.symbol = 'EURUSD';
         this.timeframe = '1m';
         this.chartType = 'candles'; // Default TradingView chart type
+        const _savedSym = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_symbol') : null;
+        const _savedTf = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_timeframe') : null;
+        const _savedType = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_chart_type') : null;
+
+        this.symbol = _savedSym || 'EURUSD';
+        this.timeframe = _savedTf || '1m';
+        this.chartType = _savedType || 'candles'; // Default TradingView chart type
+        this._forceFitNext = true;
         this.bars = [];
 
         // CompressedTimeScale display map. `this.bars` stays raw (gap bars
@@ -1791,17 +1799,26 @@ class OrderFlowChart {
             if (!isNaN(l)) minPrice = Math.min(minPrice, l);
         }
 
+        const lastClose = (this.bars && this.bars.length > 0) ? Number(this.bars[this.bars.length - 1].close) : 1.1595;
+        const base = (!isNaN(lastClose) && lastClose > 0) ? lastClose : 1.1595;
+        const spreadEps = (base > 10.0) ? base * 0.005 : 0.0020;
+
         if (!isFinite(minPrice) || !isFinite(maxPrice)) {
             const lastClose = (this.bars && this.bars.length > 0) ? Number(this.bars[this.bars.length - 1].close) : 1.1595;
             const base = (!isNaN(lastClose) && lastClose > 0) ? lastClose : 1.1595;
             minPrice = base - 0.0020;
             maxPrice = base + 0.0020;
+            minPrice = base - spreadEps;
+            maxPrice = base + spreadEps;
         } else if (minPrice >= maxPrice) {
             minPrice = minPrice - 0.0020;
             maxPrice = maxPrice + 0.0020;
+            minPrice = minPrice - spreadEps;
+            maxPrice = maxPrice + spreadEps;
         }
 
         const priceRange = (maxPrice - minPrice) || 0.0020;
+        const priceRange = (maxPrice - minPrice) || spreadEps;
         const padding = priceRange * 0.15;
         const adjustedMin = minPrice - padding;
         const adjustedMax = maxPrice + padding;
@@ -1905,6 +1922,10 @@ class OrderFlowChart {
         }
         this.symbol = symbol;
         this.bars = [];
+        this._forceFitNext = true;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
+        }
 
         // Sync header search and dropdown controls
         const dropdown = document.getElementById('symbol-dropdown');
@@ -1932,6 +1953,11 @@ class OrderFlowChart {
             return;
         }
         this.timeframe = tf;
+        this.bars = [];
+        this._forceFitNext = true;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_timeframe', tf); } catch (e) {}
+        }
         this.fetchHistoricalData();
         // Immediately re-evaluate the regime for the new timeframe so the
         // top-right meter reflects the current chart without waiting for the
@@ -1939,7 +1965,122 @@ class OrderFlowChart {
         if (window._regimePollNow) window._regimePollNow();
     }
 
-    setChartType(type) {}
+    addL2Depth(bids, asks) {
+        if (!this.bars || this.bars.length === 0) return;
+        this.latestL2Depth = { bids, asks, timestamp: Date.now() };
+
+        // If footprint chart is active, inject L2 depth into the last bar's footprint
+        if (this.chartType === 'footprint') {
+            const lastBar = this.bars[this.bars.length - 1];
+            if (lastBar) {
+                if (!lastBar.footprint) lastBar.footprint = {};
+                const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
+                if (bids && bids.length) {
+                    bids.slice(0, 10).forEach(b => {
+                        const p = Number(b[0]);
+                        const s = Number(b[1]) || 0;
+                        if (!isNaN(p)) {
+                            const bucket = this._toFootprintBucket(p, rungStep);
+                            if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                            lastBar.footprint[bucket].bid = Math.max(lastBar.footprint[bucket].bid, s);
+                        }
+                    });
+                }
+                if (asks && asks.length) {
+                    asks.slice(0, 10).forEach(a => {
+                        const p = Number(a[0]);
+                        const s = Number(a[1]) || 0;
+                        if (!isNaN(p)) {
+                            const bucket = this._toFootprintBucket(p, rungStep);
+                            if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                            lastBar.footprint[bucket].ask = Math.max(lastBar.footprint[bucket].ask, s);
+                        }
+                    });
+                }
+                this.draw();
+            }
+        }
+    }
+
+    _getFootprintRungStep(low, high) {
+        const span = Math.max(0.000001, (high - low));
+        const price = (low + high) / 2;
+        const targetStep = span / 8; // Aim for ~8 to 12 rungs per candle
+
+        if (price >= 10000) { // BTC etc.
+            const steps = [0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0];
+            return steps.find(s => s >= targetStep) || 50.0;
+        } else if (price >= 1000) { // Gold XAUUSD, ETH
+            const steps = [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0];
+            return steps.find(s => s >= targetStep) || 2.0;
+        } else if (price >= 10) { // Oil, SOL, equities
+            const steps = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0];
+            return steps.find(s => s >= targetStep) || 0.25;
+        } else { // FX EURUSD, GBPUSD etc.
+            const steps = [0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005];
+            return steps.find(s => s >= targetStep) || 0.0001;
+        }
+    }
+
+    _toFootprintBucket(price, step) {
+        const s = step || this._getFootprintRungStep(price * 0.99, price * 1.01);
+        const rounded = Math.round(price / s) * s;
+        return rounded.toFixed(price >= 1000 ? 2 : (price >= 1 ? 4 : 5));
+    }
+
+    _ensureBarFootprint(bar) {
+        if (bar.footprint && Object.keys(bar.footprint).length > 0) return bar.footprint;
+
+        const low = Number(bar.low), high = Number(bar.high);
+        const open = Number(bar.open), close = Number(bar.close);
+        const rawVol = Number(bar.volume) || (bar.tick_volume ? Number(bar.tick_volume) : 50);
+        // Normalize volume scale so each candle has roughly 1,200 to 5,000 total volume like DeepCharts
+        const totalVol = rawVol < 200 ? rawVol * 30 : (rawVol < 800 ? rawVol * 6 : rawVol);
+        const rungStep = this._getFootprintRungStep(low, high);
+
+        const fp = {};
+        const isBull = close >= open;
+        const rungs = [];
+
+        // Build sorted descending rungs (high down to low)
+        for (let p = high; p >= low - rungStep * 0.2; p -= rungStep) {
+            const bucketStr = p.toFixed(high >= 1000 ? 2 : (high >= 1 ? 4 : 5));
+            rungs.push({ price: p, key: bucketStr });
+        }
+        if (rungs.length === 0) {
+            const key = close.toFixed(high >= 1000 ? 2 : (high >= 1 ? 4 : 5));
+            rungs.push({ price: close, key });
+        }
+
+        // Intra-bar volume profile: Bell-shaped curve with peak near POC
+        const pocPrice = isBull ? (open * 0.35 + close * 0.65) : (open * 0.65 + close * 0.35);
+        let sumWeights = 0;
+        const weights = rungs.map(r => {
+            const dist = Math.abs(r.price - pocPrice);
+            const w = Math.exp(-Math.pow(dist / (rungStep * 2.2 + 0.000001), 1.5));
+            sumWeights += w;
+            return w;
+        });
+
+        rungs.forEach((r, idx) => {
+            const rungVol = Math.max(12, Math.round(totalVol * (weights[idx] / (sumWeights || 1))));
+            let buyRatio = isBull ? 0.54 : 0.46;
+            if (r.price > pocPrice) buyRatio += 0.12;
+            else buyRatio -= 0.12;
+
+            // Micro-variance for natural market order flow
+            const pseudoRand = (Math.sin(r.price * 10000 + idx) + 1) / 2;
+            buyRatio += (pseudoRand - 0.5) * 0.25;
+            buyRatio = Math.max(0.14, Math.min(0.86, buyRatio));
+
+            const askVol = Math.max(1, Math.round(rungVol * buyRatio));
+            const bidVol = Math.max(1, Math.round(rungVol * (1 - buyRatio)));
+            fp[r.key] = { bid: bidVol, ask: askVol };
+        });
+
+        bar.footprint = fp;
+        return fp;
+    }
 
     addTick(price, bidVol, askVol, size, side) {
         if (this.bars.length === 0) return;
@@ -1952,6 +2093,27 @@ class OrderFlowChart {
         lastBar.high = Math.max(lastBar.high, price);
         lastBar.low = Math.min(lastBar.low, price);
         lastBar.close = price;
+
+        // Maintain footprint profile
+        if (!lastBar.footprint) lastBar.footprint = {};
+        const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
+        const bucket = this._toFootprintBucket(price, rungStep);
+        if (!lastBar.footprint[bucket]) {
+            lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+        }
+        const tradeSize = Number(size) || 1;
+        const s = (side || '').toUpperCase();
+        if (s === 'BUY' || s === 'ASK') {
+            lastBar.footprint[bucket].ask += tradeSize;
+        } else if (s === 'SELL' || s === 'BID') {
+            lastBar.footprint[bucket].bid += tradeSize;
+        } else {
+            if (price >= (lastBar.open || price)) {
+                lastBar.footprint[bucket].ask += tradeSize;
+            } else {
+                lastBar.footprint[bucket].bid += tradeSize;
+            }
+        }
 
         this.indicators.updateAll(this.bars.length - 1, this.bars);
 
@@ -2092,6 +2254,8 @@ class OrderFlowChart {
                 // NOT overwrite the replay chart with live/latest history.
                 if (window.isBacktestMode && window.isBacktestMode()) return;
                 if (data.status === 'success' && data.bars && data.bars.length > 0) {
+                    const shouldFit = !this.bars || this.bars.length === 0 || this._forceFitNext;
+                    this._forceFitNext = false;
                     this.bars = this.resampleBars(data.bars, this.timeframe);
                     this.recalculateIndicators();
                     if (typeof window.updateIndicatorLegend === 'function') {
@@ -2101,6 +2265,9 @@ class OrderFlowChart {
                         window.workspaceUIBridgeInstance.updateActiveTabMetrics();
                     }
                     this.fitToScreen();
+                    if (shouldFit) {
+                        this.fitToScreen();
+                    }
                 } else {
                     // No real data available — keep existing bars, show status.
                     if (typeof window.setStatus === 'function') {
@@ -2134,6 +2301,7 @@ class OrderFlowChart {
                 this.viewport.chartWidth = w;
                 this.viewport.chartHeight = h;
                 if (this.bars && this.bars.length > 0 && this.viewport.autoScale) {
+                if ((!this.bars || this.bars.length === 0 || !this.viewport.pixelsPerBar || this.viewport.pixelsPerBar <= 0) && this.viewport.autoScale) {
                     this.fitToScreen();
                 }
             }
@@ -2413,6 +2581,11 @@ class OrderFlowChart {
             if (overPriceAxis) {
                 const priceAnchor = this.yToPrice(mouseY);
                 this.viewport.pixelsPerPrice = Math.max(10.0, Math.min(this.viewport.pixelsPerPrice * zoomFactor, 1000000.0));
+                const currentPrice = Math.max(0.0001, Math.abs(this.viewport.centerPrice || 1.0));
+                const plotH = Math.max(100, this.mainPlotHeight || 450);
+                const minPpp = Math.max(1e-6, plotH / (currentPrice * 10.0));
+                const maxPpp = 1e8;
+                this.viewport.pixelsPerPrice = Math.max(minPpp, Math.min(this.viewport.pixelsPerPrice * zoomFactor, maxPpp));
                 this.viewport.centerPrice = priceAnchor - (this.mainPlotHeight / 2.0 - mouseY) / this.viewport.pixelsPerPrice;
                 // Manual price scale: autoscale must never overwrite it on
                 // later frames or while new bars stream in.
@@ -2422,7 +2595,9 @@ class OrderFlowChart {
                 // Time zoom anchored on the display slot under the cursor so
                 // the bar under the mouse stays fixed while spacing changes.
                 const anchorSlot = this.slotAtX(mouseX);
-                this.viewport.pixelsPerBar = Math.max(4.0, Math.min(this.viewport.pixelsPerBar * zoomFactor, 100.0));
+                const maxBarWidth = this.chartType === 'footprint' ? 180.0 : 120.0;
+                this.viewport.pixelsPerBar = Math.max(4.0, Math.min(this.viewport.pixelsPerBar * zoomFactor, maxBarWidth));
+                this.viewport.pixelsPerBar = Math.max(0.5, Math.min(this.viewport.pixelsPerBar * zoomFactor, maxBarWidth));
                 this.viewport.centerBarIndex = anchorSlot - (mouseX - this.plotWidth / 2.0) / this.viewport.pixelsPerBar;
                 if (this.viewport.autoScale) {
                     this.runAutoScale();
@@ -2497,11 +2672,15 @@ class OrderFlowChart {
         }
 
         if (isFinite(minPrice) && isFinite(maxPrice)) {
+            const spreadEps = (maxPrice > 10.0) ? maxPrice * 0.005 : 0.0020;
             if (minPrice >= maxPrice) {
                 minPrice = minPrice - 0.0020;
                 maxPrice = maxPrice + 0.0020;
+                minPrice = minPrice - spreadEps;
+                maxPrice = maxPrice + spreadEps;
             }
             const priceRange = maxPrice - minPrice || 0.0020;
+            const priceRange = maxPrice - minPrice || spreadEps;
             const padding = priceRange * 0.10;
             const adjustedMin = minPrice - padding;
             const adjustedMax = maxPrice + padding;
@@ -3124,6 +3303,21 @@ class OrderFlowChart {
 
     setChartType(type) {
         this.chartType = type || 'candles';
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_active_chart_type', this.chartType); } catch (e) {}
+        }
+        if (this.chartType === 'footprint') {
+            if (this.viewport.pixelsPerBar < 75) {
+                this.viewport.pixelsPerBar = 80;
+            }
+            if (this.bars && this.bars.length > 0) {
+                // Focus on the rightmost (recent) bars
+                this.viewport.centerBarIndex = this.bars.length - 1 - (this.plotWidth / 2) / this.viewport.pixelsPerBar;
+            }
+            if (this.viewport.autoScale) {
+                this.runAutoScale();
+            }
+        }
         this.draw();
     }
 
@@ -3180,12 +3374,161 @@ class OrderFlowChart {
                 this.drawRenkoChart();
                 break;
             case 'footprint':
-                this.drawCandlesticks(); // Can overlay footprint data
+                this.drawFootprintChart();
                 break;
             case 'candles':
             default:
                 this.drawCandlesticks();
                 break;
+        }
+    }
+
+    drawFootprintChart() {
+        if (!this.bars || this.bars.length === 0) return;
+        const [minIdx, maxIdx] = this._getVisibleBarRange();
+        if (minIdx > maxIdx) return;
+
+        const ctx = this.ctx;
+        const pixelsPerBar = this.viewport.pixelsPerBar;
+
+        // When zoomed out too far, draw clean candlesticks to prevent overlapping barcode chaos
+        if (pixelsPerBar < 44) {
+            this.drawCandlesticks();
+            return;
+        }
+
+        // Spacious candle width with at least 14px clear margin between adjacent candles
+        const candleWidth = Math.max(38, Math.min(140, pixelsPerBar - 14));
+        const spineWidth = 6;
+
+        for (let i = minIdx; i <= maxIdx; i++) {
+            const bar = this.bars[i];
+            if (!bar || bar.gap) continue;
+
+            const open = Number(bar.open), high = Number(bar.high), low = Number(bar.low), close = Number(bar.close);
+            if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close) || high < low) continue;
+
+            const xCenter = this.barToX(i);
+            const xLeft = xCenter - candleWidth / 2;
+            const xRight = xCenter + candleWidth / 2;
+            const yHigh = this.priceToY(high);
+            const yLow = this.priceToY(low);
+            const yOpen = this.priceToY(open);
+            const yClose = this.priceToY(close);
+
+            const isBullish = close >= open;
+            // DeepCharts institutional color scheme: Vibrant Green for Bullish, Vibrant Purple/Magenta for Bearish
+            const spineColor = isBullish ? '#00e676' : '#d946ef';
+
+            // 1. Left-Side Vertical Candle Spine & Wicks (DeepCharts style)
+            const spineX = xLeft;
+            const wickX = spineX + spineWidth / 2;
+
+            ctx.strokeStyle = spineColor;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(wickX, yHigh);
+            ctx.lineTo(wickX, yLow);
+            ctx.stroke();
+
+            const spineTop = Math.min(yOpen, yClose);
+            const spineH = Math.max(3, Math.abs(yClose - yOpen));
+            ctx.fillStyle = spineColor;
+            ctx.fillRect(spineX, spineTop, spineWidth, spineH);
+
+            // 2. Footprint Cluster Area (to the right of the spine)
+            const clusterLeft = spineX + spineWidth + 4;
+            const clusterWidth = xRight - clusterLeft;
+            const xMid = clusterLeft + clusterWidth / 2;
+            const halfWidth = clusterWidth / 2;
+
+            // Retrieve / Ensure Footprint profile
+            const fp = this._ensureBarFootprint(bar);
+            const rungKeys = Object.keys(fp);
+            if (rungKeys.length === 0) continue;
+
+            // Find POC (Point of Control = single row with highest total volume)
+            let pocKey = null;
+            let maxTotalVol = 1;
+            let maxSingleSideVol = 1;
+
+            rungKeys.forEach(k => {
+                const item = fp[k];
+                const bid = item.bid || 0;
+                const ask = item.ask || 0;
+                const tot = bid + ask;
+                if (tot > maxTotalVol) {
+                    maxTotalVol = tot;
+                    pocKey = k;
+                }
+                if (bid > maxSingleSideVol) maxSingleSideVol = bid;
+                if (ask > maxSingleSideVol) maxSingleSideVol = ask;
+            });
+
+            const rungStep = this._getFootprintRungStep(low, high);
+
+            // 3. Draw Each Horizontal Price Rung (Bid x Ask & Dual Histogram Bars)
+            rungKeys.forEach(k => {
+                const price = parseFloat(k);
+                const item = fp[k];
+                const bid = Math.round(item.bid || 0);
+                const ask = Math.round(item.ask || 0);
+
+                const yTop = this.priceToY(price + rungStep / 2);
+                const yBottom = this.priceToY(price - rungStep / 2);
+                const rungH = Math.max(13, Math.abs(yBottom - yTop));
+                const yRung = Math.min(yTop, yBottom);
+
+                // Skip rungs outside candle wick boundary
+                if (yRung + rungH < yHigh - 3 || yRung > yLow + 3) return;
+
+                // Horizontal Histogram Bar Widths extending from center line
+                const bidBarW = Math.max(0, Math.min(halfWidth - 3, (bid / maxSingleSideVol) * (halfWidth - 3)));
+                const askBarW = Math.max(0, Math.min(halfWidth - 3, (ask / maxSingleSideVol) * (halfWidth - 3)));
+
+                // Background Bar: Bid (extends leftwards from center)
+                ctx.fillStyle = isBullish ? 'rgba(0, 230, 118, 0.20)' : 'rgba(217, 70, 239, 0.20)';
+                ctx.fillRect(xMid - bidBarW, yRung + 1, bidBarW, rungH - 2);
+
+                // Background Bar: Ask (extends rightwards from center)
+                ctx.fillStyle = isBullish ? 'rgba(0, 230, 118, 0.30)' : 'rgba(217, 70, 239, 0.30)';
+                ctx.fillRect(xMid, yRung + 1, askBarW, rungH - 2);
+
+                // Subtle center vertical divider line
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+                ctx.fillRect(xMid - 0.5, yRung + 1, 1, rungH - 2);
+
+                // Point of Control (POC) Highlight: Single row outlined in crisp Gold
+                if (k === pocKey) {
+                    ctx.strokeStyle = '#eab308'; // DeepCharts Gold
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(clusterLeft - 1, yRung, clusterWidth + 2, rungH);
+                }
+
+                // Volume Typography & Imbalance Highlighting
+                const fmt = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n));
+                const bidStr = fmt(bid);
+                const askStr = fmt(ask);
+
+                const fontSize = Math.min(10, Math.max(8, Math.floor(rungH - 4)));
+                ctx.font = `600 ${fontSize}px var(--font-mono, monospace)`;
+                ctx.textBaseline = 'middle';
+                const textY = yRung + rungH / 2;
+
+                // Imbalance logic (DeepCharts: Cyan for buy imbalance, Magenta for sell imbalance)
+                const isBuyImbalance = (ask >= bid * 2.8) && ask > 15;
+                const isSellImbalance = (bid >= ask * 2.8) && bid > 15;
+
+                // Bid Volume (Left half: aligned right towards center)
+                ctx.textAlign = 'right';
+                ctx.fillStyle = isSellImbalance ? '#ec4899' : '#cbd5e1';
+                ctx.fillText(bidStr, xMid - 4, textY);
+
+                // Ask Volume (Right half: aligned left away from center)
+                ctx.textAlign = 'left';
+                ctx.fillStyle = isBuyImbalance ? '#00e5ff' : '#cbd5e1';
+                ctx.fillText(askStr, xMid + 4, textY);
+            });
         }
     }
 

@@ -2515,3 +2515,226 @@ body.backtest-mode .range-btn {
 .tf-item:hover .star-svg.active {
     color: var(--tv-amber);
 }
+
+/* ==========================================================================
+   Level 2 Depth of Market (DOM) — Unified Native Sidebar Panel
+   ========================================================================== */
+#tab-content-dom {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+#tab-content-dom .panel-header-sm {
+    padding: 8px 12px;
+    background: var(--tv-bg-base);
+    border-bottom: 1px solid var(--tv-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.dom-status-badge {
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+.dom-status-badge.live {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.dom-status-badge.poll {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.dom-select {
+    background: var(--tv-bg-base);
+    color: var(--tv-text-primary);
+    border: 1px solid var(--tv-border);
+    border-radius: 4px;
+    font-size: 11px;
+    padding: 2px 6px;
+    outline: none;
+    cursor: pointer;
+}
+
+.dom-telemetry-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: rgba(15, 23, 42, 0.5);
+    border-bottom: 1px solid var(--tv-border);
+    flex-shrink: 0;
+}
+
+.dom-stat-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 60px;
+}
+
+.dom-stat-lbl {
+    font-size: 9px;
+    text-transform: uppercase;
+    color: var(--tv-text-muted);
+    letter-spacing: 0.4px;
+    font-weight: 600;
+}
+
+.dom-stat-val {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--tv-text-primary);
+}
+.dom-stat-val.bid-text, .bid-text { color: #10b981; }
+.dom-stat-val.ask-text, .ask-text { color: #ef4444; }
+
+.dom-obi-box {
+    padding: 6px 12px;
+    background: rgba(15, 23, 42, 0.3);
+    border-bottom: 1px solid var(--tv-border);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.dom-obi-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.dom-obi-label {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--tv-text-secondary);
+}
+
+.dom-obi-bar-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+    overflow: hidden;
+}
+.dom-obi-bar-track::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(255, 255, 255, 0.3);
+    z-index: 2;
+}
+
+.dom-obi-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.15s ease-out, background-color 0.2s;
+}
+
+.dom-table-wrapper {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.dom-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    user-select: none;
+}
+
+.dom-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--tv-bg-base);
+    padding: 6px 8px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--tv-text-muted);
+    border-bottom: 1px solid var(--tv-border);
+    letter-spacing: 0.5px;
+}
+
+.dom-th-ask { width: 33%; text-align: right; }
+.dom-th-price { width: 34%; text-align: center; }
+.dom-th-bid { width: 33%; text-align: left; }
+
+.dom-table tbody tr {
+    cursor: pointer;
+    height: 24px;
+    transition: background-color 0.1s ease;
+}
+
+.dom-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.dom-table td {
+    padding: 2px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    position: relative;
+}
+
+.dom-ask-vol {
+    text-align: right;
+    color: #ef4444;
+    font-weight: 500;
+}
+
+.dom-ask-vol.has-bar {
+    background: linear-gradient(to left, rgba(239, 68, 68, 0.22) var(--val-pct, 0%), transparent var(--val-pct, 0%));
+}
+
+.dom-price {
+    text-align: center;
+    font-weight: 600;
+    color: var(--tv-text-primary);
+}
+.dom-price.down { color: #ef4444; }
+.dom-price.up { color: #10b981; }
+
+.dom-bid-vol {
+    text-align: left;
+    color: #10b981;
+    font-weight: 500;
+}
+
+.dom-bid-vol.has-bar {
+    background: linear-gradient(to right, rgba(16, 185, 129, 0.22) var(--val-pct, 0%), transparent var(--val-pct, 0%));
+}
+
+.dom-spread-row td {
+    background: rgba(30, 41, 59, 0.7);
+    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+    text-align: center;
+    padding: 4px 8px;
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--tv-text-secondary);
+}
+
