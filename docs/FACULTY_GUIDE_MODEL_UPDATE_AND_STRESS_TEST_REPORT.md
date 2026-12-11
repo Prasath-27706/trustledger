@@ -3,7 +3,7 @@
 
 ---
 
-**Student Name:** Prasath (DP) | **Registration Number:** 22MID0072  
+**Student Name:** Dhivya Prasath K | **Registration Number:** 22MID0072  
 **Degree:** M.Tech (Integrated) Computer Science & Engineering (Data Science)  
 **Academic Guide:** Prof. Mohamed Yousuff A R  
 **Department & School:** Department of Data Science, SCOPE, VIT Vellore  
@@ -304,6 +304,6 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/tester/run \
 
 ---
 
-**Report Prepared By:** Prasath (DP) — 22MID0072  
+**Report Prepared By:** Dhivya Prasath K — 22MID0072  
 **School of Computer Science and Engineering (SCOPE), VIT Vellore**  
 

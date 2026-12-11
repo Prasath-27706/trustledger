@@ -1,4 +1,6 @@
-# TrustLedger Multi-Timeframe EDL System - Session Report
+# TrustLedger Multi-Timeframe EDL System - Session Report — Historical
+
+**Current status (2026-12-10):** This August session report is historical. Its old K=3 / multi-timeframe claims and test totals are **not currently verified**. Currently checked-in verified contract is K=2 `BinaryExpansionHead`, rule-based regime + sensor-only, current `models/1h`, `models/4h`, `models/xauusd_1h`, and currently verified `python3 verify_all.py --safety`. Full currently checked-in test baseline passes **81/81 per-file offline**; original test contents, live transport, and full claims are not all validated. Removed archived K=3 artifacts are not current verification. Current scope and measured rejections: `docs/MODEL_RESULTS_SUMMARY.md`, `docs/EXPERIMENTS_E1_E4.md`, `docs/DEVELOPMENT_AND_EXECUTION_JOURNAL.md`, root `ai_context/PROJECT_MEMORY.md`.
 
 ## Executive Summary
 

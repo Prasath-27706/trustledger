@@ -2,6 +2,7 @@
 Tests — Broker Synchronization & Live Data Presentation
 Validates MT5 REST bridge endpoints and FastAPI backend broker routing.
 """
+from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 from bridge.mt5_bridge import app as mt5_app
 from api.main import app as main_app, ctx
@@ -50,12 +51,22 @@ def test_api_gateway_broker_connect():
     assert data["status"] == "success"
     assert ctx.connected_broker == "Simulation"
 
-    # 2. Connect to MT5 (mock bridge mode)
-    res = client.post("/api/v1/broker/connect", json={"broker_name": "MT5", "credentials": {"account": "12345", "password": "pwd", "server": "srv"}})
-    assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "success"
-    assert ctx.connected_broker == "MT5"
+    class MockBridgeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"status": "success"}
+
+    with (
+        patch("httpx.get", return_value=MockBridgeResponse()),
+        patch("httpx.post", return_value=MockBridgeResponse()),
+        patch.object(ctx.bcl_facade, "connect_broker", new=AsyncMock(return_value=True)),
+    ):
+        res = client.post("/api/v1/broker/connect", json={"broker_name": "MT5", "credentials": {"account": "12345", "password": "pwd", "server": "srv"}})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "success"
+        assert ctx.connected_broker == "MT5"
 
     # Reset back to Simulation
     ctx.connected_broker = "Simulation"

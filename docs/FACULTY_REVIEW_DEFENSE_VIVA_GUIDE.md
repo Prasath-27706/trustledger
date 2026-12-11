@@ -1,11 +1,11 @@
 # TrustLedger — Faculty Review Defense & Viva Comprehensive Reference Guide
 
-**Student Name:** Prasath (DP) | **Registration Number:** 22MID0072  
+**Student Name:** Dhivya Prasath K | **Registration Number:** 22MID0072  
 **Degree:** M.Tech (Integrated) Computer Science & Engineering (Data Science)  
 **Academic Guide:** Prof. Mohamed Yousuff A R  
 **Institution:** School of Computer Science and Engineering (SCOPE), VIT Vellore  
 **Course Code & Title:** CSI4901 — Capstone Project  
-**Project Title:** System and Method for Calibration-Driven Risk Budget Allocation Across Independently-Governed Autonomous Agents Under Externally Imposed Compliance Constraints  
+**Project Title:** Evidential Deep Learning for Risk Calibration and Execution Safety in Financial Systems  
 
 ---
 

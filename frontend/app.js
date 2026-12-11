@@ -107,7 +107,14 @@ function initApp() {
 
     // Restore session active symbol, timeframe, and chart type from localStorage
     try {
-        const savedSym = localStorage.getItem('trustledger_active_symbol');
+        let savedSym = localStorage.getItem('trustledger_active_symbol');
+        if (savedSym) {
+            const s = savedSym.toUpperCase();
+            if (s.includes('BTC') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'BTCUSD')) savedSym = 'BTCUSDT';
+            else if (s.includes('ETH') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'ETHUSD')) savedSym = 'ETHUSDT';
+            else if (s.includes('SOL') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'SOLUSD')) savedSym = 'SOLUSDT';
+            try { localStorage.setItem('trustledger_active_symbol', savedSym); } catch (e) {}
+        }
         const savedTf = localStorage.getItem('trustledger_active_timeframe');
         const savedType = localStorage.getItem('trustledger_active_chart_type');
 
@@ -164,6 +171,14 @@ function initApp() {
 
         if (savedType && typeof selectChartType === 'function') {
             selectChartType(savedType);
+        }
+        const savedFpMode = localStorage.getItem('trustledger_footprint_mode');
+        if (savedFpMode && typeof setFootprintMode === 'function') {
+            setFootprintMode(savedFpMode);
+        }
+        const savedCvd = localStorage.getItem('trustledger_cvd_enabled');
+        if (savedCvd === 'true' && typeof toggleCVDIndicator === 'function') {
+            toggleCVDIndicator(true);
         }
     } catch (e) {
         console.warn('Session state restore failed:', e);
@@ -435,6 +450,38 @@ document.addEventListener('keydown', (e) => {
             if (typeof switchRightTab === 'function') switchRightTab('watchlist');
         } else {
             if (typeof switchRightTab === 'function') switchRightTab('dom');
+        }
+    }
+});
+
+// Global shortcuts: Shift+H (Heatmap), Shift+G (GEX), Shift+B (Bubbles)
+document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.ctrlKey || e.metaKey) return;
+
+    if (e.shiftKey && e.key.toUpperCase() === 'H') {
+        e.preventDefault();
+        const chart = getChartInstance();
+        if (chart) {
+            const newState = !chart.showLiquidityHeatmap;
+            toggleHeatmap(newState);
+            syncOrderflowPanelState();
+        }
+    } else if (e.shiftKey && e.key.toUpperCase() === 'G') {
+        e.preventDefault();
+        const chart = getChartInstance();
+        if (chart) {
+            const newState = !chart.showGEX;
+            toggleGEX(newState);
+            syncOrderflowPanelState();
+        }
+    } else if (e.shiftKey && e.key.toUpperCase() === 'B') {
+        e.preventDefault();
+        const chart = getChartInstance();
+        if (chart) {
+            const newState = !chart.showVolumeBubbles;
+            toggleVolumeBubbles(newState);
+            syncOrderflowPanelState();
         }
     }
 });
@@ -1128,8 +1175,13 @@ function runLocalREECRLogic(m1, m2, m3) {    const k_t = m1 * m2;
 function initTradingConsole() {
     initWorkspaceTabs();
 
-    // Instantiate custom HTML5 Canvas Footprint & Orderflow Chart
-    orderFlowChartInstance = new OrderFlowChart('terminal-candlestick-chart');
+    // Reuse existing OrderFlowChart singleton to prevent duplicate RAF loops or duplicate WebSocket connections
+    if (!window.orderFlowChartInstance) {
+        orderFlowChartInstance = new OrderFlowChart('terminal-candlestick-chart');
+        window.orderFlowChartInstance = orderFlowChartInstance;
+    } else {
+        orderFlowChartInstance = window.orderFlowChartInstance;
+    }
 
     const buyBtn = document.getElementById('btn-terminal-buy');
     const sellBtn = document.getElementById('btn-terminal-sell');
@@ -1334,19 +1386,47 @@ function onSymbolSelectChange() {
         try { localStorage.setItem('trustledger_active_symbol', symbol); } catch (e) {}
     }
     startRealDOMStream(symbol);
+    if (window._liveWs && window._liveWs.readyState === WebSocket.OPEN) {
+        try { window._liveWs.send(JSON.stringify({ event: 'subscribe', symbol: symbol, timeframe: (chart && chart.timeframe) || '1m' })); } catch(e) {}
+    }
+    if (window._orderFlowWs && window._orderFlowWs.readyState === WebSocket.OPEN) {
+        try { window._orderFlowWs.send(JSON.stringify({ event: 'subscribe', symbol: symbol, timeframe: (chart && chart.timeframe) || '1m' })); } catch(e) {}
+    }
     console.log(`Instrument switched to: ${symbol}`);
 }
 
+
+window.positionDropdownUnder = function(anchor, panel) {
+    if (!anchor || !panel) return;
+    const rect = anchor.getBoundingClientRect();
+    panel.style.position = 'fixed';
+    panel.style.top = `${Math.round(rect.bottom + 4)}px`;
+    const panelW = panel.offsetWidth || 260;
+    let left = rect.left;
+    if (left + panelW > window.innerWidth - 10) {
+        left = Math.max(10, window.innerWidth - panelW - 10);
+    }
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.zIndex = '10005';
+};
 
 window.toggleChartTypePanel = function(e) {
     if (e && e.stopPropagation) e.stopPropagation();
     const panel = document.getElementById('charttype-panel');
     if (!panel) return;
-    // Hide indicator panel if open
     const indPanel = document.getElementById('ind-panel');
     if (indPanel) indPanel.style.display = 'none';
+    const ofPanel = document.getElementById('orderflow-panel');
+    if (ofPanel) ofPanel.style.display = 'none';
+    const tfPanel = document.getElementById('timeframe-panel');
+    if (tfPanel) tfPanel.style.display = 'none';
+
     const isHidden = panel.style.display === 'none';
     panel.style.display = isHidden ? 'block' : 'none';
+    if (isHidden) {
+        const btn = document.getElementById('hdr-type-btn') || (e ? e.currentTarget : null);
+        positionDropdownUnder(btn, panel);
+    }
 };
 
 window.selectChartType = function(type) {
@@ -1403,12 +1483,39 @@ window.selectChartType = function(type) {
         else el.classList.remove('active');
     });
 
+    const fpWrap = document.getElementById('fp-mode-wrap');
+    if (fpWrap) {
+        // Only show separate navbar footprint mode buttons if desktop viewport > 1450px
+        fpWrap.style.display = (type === 'footprint' && window.innerWidth > 1450) ? 'inline-flex' : 'none';
+    }
+
     const panel = document.getElementById('charttype-panel');
     if (panel) panel.style.display = 'none';
     if (typeof localStorage !== 'undefined') {
         try { localStorage.setItem('trustledger_active_chart_type', type); } catch (e) {}
     }
     console.log(`Chart type switched to: ${type}`);
+};
+
+window.setFootprintMode = function(mode) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setFootprintMode === 'function') {
+        chart.setFootprintMode(mode);
+    }
+    const modeBtnMap = {
+        'bid_ask': ['fp-mode-bid-ask', 'of-mode-bid-ask'],
+        'delta': ['fp-mode-delta', 'of-mode-delta'],
+        'volume_profile': ['fp-mode-volume', 'of-mode-volume']
+    };
+    const activeIds = new Set(modeBtnMap[mode] || []);
+    document.querySelectorAll('.fp-mode-btn, .fp-mode-pill').forEach(btn => {
+        if (activeIds.has(btn.id)) btn.classList.add('active');
+        else btn.classList.remove('active');
+    });
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_footprint_mode', mode); } catch (e) {}
+    }
+    console.log(`Footprint cluster mode switched to: ${mode}`);
 };
 
 window.switchChartType = function(type) {
@@ -1423,10 +1530,14 @@ window.toggleTimeframePanel = function(e) {
     if (ctPanel) ctPanel.style.display = 'none';
     const indPanel = document.getElementById('ind-panel');
     if (indPanel) indPanel.style.display = 'none';
+    const ofPanel = document.getElementById('orderflow-panel');
+    if (ofPanel) ofPanel.style.display = 'none';
 
     const isHidden = panel.style.display === 'none';
     panel.style.display = isHidden ? 'flex' : 'none';
     if (isHidden) {
+        const btn = document.getElementById('tf-dropdown-btn') || (e ? e.currentTarget : null);
+        positionDropdownUnder(btn, panel);
         setTimeout(() => {
             const input = document.getElementById('custom-tf-input');
             if (input) input.focus();
@@ -2111,20 +2222,74 @@ window.initLiveWebSocket = function() {
         };
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
+            if (data.event === 'pong') {
+                window._lastPongTimestamp = Date.now();
+                return;
+            }
             if (data.event === 'mechanism_update') {
                 if (window.MechanismUI) window.MechanismUI.onWsUpdate(data);
                 return;
             }
             const chart = getChartInstance();
             if (chart && data.price) {
-                // Only apply ticks for the currently selected symbol.
-                if (data.symbol && chart.symbol &&
-                    data.symbol.toUpperCase() !== chart.symbol.toUpperCase()) return;
-                chart.addTick(data.price, data.bid_volume || 100, data.ask_volume || 100, data.size || 1, data.side || 'BUY');
+                if (chart && data.price && (data.event === 'tick_update' || !data.event)) {
+                    window._lastLiveTickTimestamp = Date.now();
+                    // Only apply ticks for the currently selected symbol.
+                    if (data.symbol && chart.symbol &&
+                        data.symbol.toUpperCase() !== chart.symbol.toUpperCase()) return;
+                    // Strict symbol check: Drop tick if symbol does not match the active chart instrument
+                    const tickSym = (data.symbol || '').toUpperCase().replace(/[\/\-_]/g, '');
+                    const chartSym = (chart.symbol || '').toUpperCase().replace(/[\/\-_]/g, '');
+                    if (!tickSym || !chartSym || tickSym !== chartSym) return;
+                    chart.addTick(
+                        data.price,
+                        data.bid_volume || 100,
+                        data.ask_volume || 100,
+                        data.size || 1,
+                        data.side || 'BUY',
+                        data.bar || (data.bar_open !== undefined ? data : null),
+                        data.timestamp || data.sequence_id
+                    );
+                }
             }
         };
     } catch(e) {}
 };
+
+// Phase 1: 5-second WebSocket heartbeat & state reconciliation
+if (!window._wsHeartbeatInterval) {
+    window._wsHeartbeatInterval = setInterval(() => {
+        const now = Date.now();
+        if (window._liveWs && window._liveWs.readyState === WebSocket.OPEN) {
+            try { window._liveWs.send(JSON.stringify({ event: 'ping', timestamp: now })); } catch(e){}
+        }
+        // If tab is visible and ticks drifted by > 3.0s, resync latest snapshot
+        if (document.visibilityState === 'visible' && window._lastLiveTickTimestamp && (now - window._lastLiveTickTimestamp > 3000)) {
+            const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+            if (chart && chart.symbol && typeof fetchRealDOM === 'function') {
+                fetchRealDOM(chart.symbol);
+            }
+        }
+    }, 5000);
+}
+
+// Phase 1: Self-heal & resync immediately when background tab becomes visible
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
+        if (chart) {
+            if (chart.symbol && typeof fetchRealDOM === 'function') {
+                fetchRealDOM(chart.symbol);
+            }
+            if (typeof chart.fetchHistoricalData === 'function') {
+                chart.fetchHistoricalData();
+            }
+            if (typeof chart.requestRedraw === 'function') {
+                chart.requestRedraw();
+            }
+        }
+    }
+});
 
 window.stopLiveWebSocket = function() {
     if (window._liveWs) {
@@ -2574,9 +2739,20 @@ window.toggleIndicators = function(e) {
     if (!panel) return;
     const ctPanel = document.getElementById('charttype-panel');
     if (ctPanel) ctPanel.style.display = 'none';
+    const ofPanel = document.getElementById('orderflow-panel');
+    if (ofPanel) ofPanel.style.display = 'none';
+    const tfPanel = document.getElementById('timeframe-panel');
+    if (tfPanel) tfPanel.style.display = 'none';
+
     const isOpen = panel.style.display !== 'none';
-    if (!isOpen) syncIndicatorPanelState();
-    panel.style.display = isOpen ? 'none' : 'block';
+    if (!isOpen) {
+        syncIndicatorPanelState();
+        panel.style.display = 'block';
+        const btn = document.getElementById('hdr-ind-btn') || (e ? e.currentTarget : null);
+        positionDropdownUnder(btn, panel);
+    } else {
+        panel.style.display = 'none';
+    }
 };
 
 // Reflect currently-active indicators as checked boxes (panel re-open).
@@ -2589,11 +2765,185 @@ function syncIndicatorPanelState() {
     });
 }
 
+// --- Institutional Order Flow Suite Dropdown & State Synchronization ---
+window.toggleOrderflowPanel = function(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const panel = document.getElementById('orderflow-panel');
+    if (!panel) return;
+    const ctPanel = document.getElementById('charttype-panel');
+    if (ctPanel) ctPanel.style.display = 'none';
+    const indPanel = document.getElementById('ind-panel');
+    if (indPanel) indPanel.style.display = 'none';
+    const tfPanel = document.getElementById('timeframe-panel');
+    if (tfPanel) tfPanel.style.display = 'none';
+
+    const isOpen = panel.style.display !== 'none';
+    if (!isOpen) {
+        syncOrderflowPanelState();
+        panel.style.display = 'block';
+        const btn = document.getElementById('hdr-orderflow-btn') || (e ? e.currentTarget : null);
+        positionDropdownUnder(btn, panel);
+    } else {
+        panel.style.display = 'none';
+    }
+};
+
+function syncOrderflowPanelState() {
+    const chart = getChartInstance();
+    if (!chart) return;
+
+    // 1. Heatmap
+    const hmCb = document.getElementById('of-heatmap-enable');
+    if (hmCb) hmCb.checked = !!chart.showLiquidityHeatmap;
+    const hmPal = document.getElementById('of-heatmap-palette');
+    if (hmPal && chart.heatmapPalette) hmPal.value = chart.heatmapPalette;
+    const hmOp = document.getElementById('of-heatmap-opacity');
+    const hmOpVal = document.getElementById('of-heatmap-opacity-val');
+    if (hmOp && chart.heatmapOpacity != null) {
+        hmOp.value = chart.heatmapOpacity;
+        if (hmOpVal) hmOpVal.textContent = `${Math.round(chart.heatmapOpacity * 100)}%`;
+    }
+
+    // 2. Bubbles
+    const bbCb = document.getElementById('of-bubbles-enable');
+    if (bbCb) bbCb.checked = !!chart.showVolumeBubbles;
+    const bbMin = document.getElementById('of-bubbles-minvol');
+    if (bbMin && chart.bubbleMinVol != null) bbMin.value = chart.bubbleMinVol;
+    const bbColor = document.getElementById('of-bubbles-color-mode');
+    if (bbColor && chart.bubbleColorMode) bbColor.value = chart.bubbleColorMode;
+
+    // 3. CVD & Absorption
+    const cvdCb = document.getElementById('of-cvd-enable');
+    if (cvdCb && chart.indicators) {
+        cvdCb.checked = !!chart.indicators.indicators.some(i => i.type === 'cvd');
+    }
+    const absCb = document.getElementById('of-absorption-enable');
+    if (absCb) absCb.checked = chart.showAbsorptionAlerts !== false;
+
+    // 4. VRVP
+    const vrvpCb = document.getElementById('of-vrvp-enable');
+    if (vrvpCb) vrvpCb.checked = !!chart.showVRVP;
+
+    // 5. GEX
+    const gexCb = document.getElementById('of-gex-enable');
+    if (gexCb) gexCb.checked = !!chart.showGEX;
+
+    // 6. Synthetic Fallback Gating
+    const synCb = document.getElementById('of-synthetic-enable');
+    if (synCb) synCb.checked = !!chart.allowSyntheticFallback;
+}
+
+window.toggleSyntheticFallback = function(enabled) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setAllowSyntheticFallback === 'function') {
+        chart.setAllowSyntheticFallback(enabled);
+    }
+};
+
+window.toggleHeatmap = function(enabled) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setHeatmapEnabled === 'function') {
+        chart.setHeatmapEnabled(enabled);
+    }
+};
+
+window.changeHeatmapPalette = function(palette) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setHeatmapPalette === 'function') {
+        chart.setHeatmapPalette(palette);
+    }
+};
+
+window.changeHeatmapOpacity = function(val) {
+    const opacity = parseFloat(val);
+    const lbl = document.getElementById('of-heatmap-opacity-val');
+    if (lbl) lbl.textContent = `${Math.round(opacity * 100)}%`;
+    const chart = getChartInstance();
+    if (chart && typeof chart.setHeatmapOpacity === 'function') {
+        chart.setHeatmapOpacity(opacity);
+    }
+};
+
+window.toggleVolumeBubbles = function(enabled) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setVolumeBubblesEnabled === 'function') {
+        chart.setVolumeBubblesEnabled(enabled);
+    }
+};
+
+window.changeBubblesMinVol = function(vol) {
+    const v = parseFloat(vol) || 1;
+    const chart = getChartInstance();
+    if (chart && typeof chart.setVolumeBubblesMinVol === 'function') {
+        chart.setVolumeBubblesMinVol(v);
+    }
+};
+
+window.changeBubblesColorMode = function(mode) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setVolumeBubblesColorMode === 'function') {
+        chart.setVolumeBubblesColorMode(mode);
+    }
+};
+
+window.toggleCVDIndicator = function(enabled) {
+    const chart = getChartInstance();
+    if (!chart || !chart.indicators) return;
+    if (enabled) {
+        const exists = chart.indicators.indicators.find(i => i.type === 'cvd');
+        if (!exists) {
+            chart.indicators.addIndicator('cvd', {});
+            if (chart.bars && chart.bars.length) chart.indicators.calculateAll(chart.bars);
+            chart.draw();
+        }
+    } else {
+        const ind = chart.indicators.indicators.find(i => i.type === 'cvd');
+        if (ind) {
+            chart.indicators.removeIndicator(ind.id);
+            chart.draw();
+        }
+    }
+    if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('trustledger_cvd_enabled', enabled ? 'true' : 'false'); } catch (e) {}
+    }
+};
+
+window.toggleAbsorptionAlerts = function(enabled) {
+    const chart = getChartInstance();
+    if (chart) {
+        chart.showAbsorptionAlerts = !!enabled;
+        chart.draw();
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_absorption_enabled', enabled ? 'true' : 'false'); } catch (e) {}
+        }
+    }
+};
+
+window.toggleVRVP = function(enabled) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setVRVPEnabled === 'function') {
+        chart.setVRVPEnabled(enabled);
+    }
+};
+
+window.toggleGEX = function(enabled) {
+    const chart = getChartInstance();
+    if (chart && typeof chart.setGEXEnabled === 'function') {
+        chart.setGEXEnabled(enabled);
+    }
+};
+
 document.addEventListener('click', (e) => {
     const indWrap = document.getElementById('ind-btn-wrap') || document.querySelector('.ind-btn-wrap');
     const indPanel = document.getElementById('ind-panel');
     if (indPanel && indWrap && !indWrap.contains(e.target) && indPanel.style.display !== 'none') {
         indPanel.style.display = 'none';
+    }
+
+    const ofWrap = document.getElementById('orderflow-tools-wrap');
+    const ofPanel = document.getElementById('orderflow-panel');
+    if (ofPanel && ofWrap && !ofWrap.contains(e.target) && ofPanel.style.display !== 'none') {
+        ofPanel.style.display = 'none';
     }
 
     const typeWrap = document.getElementById('charttype-btn-wrap');
@@ -2606,6 +2956,25 @@ document.addEventListener('click', (e) => {
     const tfPanel = document.getElementById('timeframe-panel');
     if (tfPanel && tfWrap && !tfWrap.contains(e.target) && tfPanel.style.display !== 'none') {
         tfPanel.style.display = 'none';
+    }
+});
+
+window.addEventListener('resize', () => {
+    ['ind-panel', 'orderflow-panel', 'charttype-panel', 'timeframe-panel'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.style.display !== 'none') el.style.display = 'none';
+    });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    const hdrLeft = document.querySelector('.header-left');
+    if (hdrLeft) {
+        hdrLeft.addEventListener('scroll', () => {
+            ['ind-panel', 'orderflow-panel', 'charttype-panel', 'timeframe-panel'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.style.display !== 'none') el.style.display = 'none';
+            });
+        }, { passive: true });
     }
 });
 
@@ -2702,6 +3071,7 @@ function initOrderFlowWebSocket() {
                 orderFlowChartInstance.addL2Depth(data.bids, data.asks);
             }
         } else if (data.event === 'tick_update') {
+            window._lastLiveTickTimestamp = Date.now();
             // Feed to Footprint aggregator and bubble drawer
             if (orderFlowChartInstance) {
                 // Only apply ticks for the currently selected symbol.
@@ -2712,7 +3082,9 @@ function initOrderFlowWebSocket() {
                     data.bid_volume,
                     data.ask_volume,
                     data.size,
-                    data.side
+                    data.side,
+                    data.bar || (data.bar_open !== undefined ? data : null),
+                    data.timestamp || data.sequence_id
                 );
             }
         }
@@ -3886,6 +4258,19 @@ window.checkTradeRefusalGate = function() {
         };
     }
 
+    // 3. Negative Dealer Gamma Regime check (Gamma Cascade Risk)
+    if (chart && chart.showGEX && chart.gexRegime === 'NEGATIVE') {
+        const flipStr = chart.gexFlipPrice ? chart.gexFlipPrice.toFixed(4) : 'FLIP';
+        return {
+            approved: false,
+            reason: `NEGATIVE DEALER GAMMA CASCADE REGIME (Spot < Zero Gamma ${flipStr}) — Cascading dealer liquidation risk. Stop-loss order strictly required by Guardian.`,
+            uncertainty: u,
+            threshold: threshold,
+            expansion: detected ? 'DETECTED' : 'LOW',
+            gexRegime: 'NEGATIVE'
+        };
+    }
+
     return {
         approved: true,
         uncertainty: u,
@@ -4409,10 +4794,15 @@ setInterval(() => {
     if (typeof updateAccountFromBroker === 'function') updateAccountFromBroker();
 }, 3000);
 
-// Auto-reconcile live chart candles with MT5 bridge every 15 seconds
+// Auto-reconcile live chart candles with MT5 bridge/server if ticks stall or drift
 setInterval(() => {
     const chart = (typeof getChartInstance === 'function') ? getChartInstance() : null;
     if (chart && !chart.replayActive && (!window.isBacktestMode || !window.isBacktestMode())) {
+        // If live ticks are actively streaming within the last 8 seconds, don't interrupt live tape
+        const now = Date.now();
+        if (window._lastLiveTickTimestamp && (now - window._lastLiveTickTimestamp < 8000)) {
+            return;
+        }
         if (typeof chart.fetchHistoricalData === 'function') {
             chart.fetchHistoricalData();
         }
@@ -4479,4 +4869,75 @@ window.toggleClockTimezone = function() {
 
 setInterval(updateLiveClock, 1000);
 updateLiveClock();
+
+// ============================================================================
+// MT5 Bridge On-Demand Switch & Host RAM Guardian
+// ============================================================================
+window.checkMT5BridgeStatus = async function() {
+    try {
+        const res = await fetch('/api/v1/system/mt5/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        window.updateMT5SwitchUI(data);
+    } catch (err) {
+        // Quiet fallback if API is rebooting
+    }
+};
+
+window.updateMT5SwitchUI = function(data) {
+    const chk = document.getElementById('mt5-switch-checkbox');
+    const lbl = document.getElementById('mt5-toggle-label');
+    const dot = document.getElementById('mt5-status-dot');
+    if (!chk || !lbl || !dot) return;
+
+    chk.checked = !!data.enabled;
+    if (data.active) {
+        dot.className = 'mt5-status-dot active';
+        lbl.textContent = 'MT5: ON';
+        lbl.style.color = '#10b981';
+    } else {
+        dot.className = 'mt5-status-dot';
+        lbl.textContent = 'MT5: OFF';
+        lbl.style.color = 'var(--tv-text-secondary)';
+    }
+};
+
+window.toggleMT5Bridge = async function(checkboxEl) {
+    const shouldEnable = checkboxEl.checked;
+    const dot = document.getElementById('mt5-status-dot');
+    const lbl = document.getElementById('mt5-toggle-label');
+    if (dot) dot.className = 'mt5-status-dot loading';
+    if (lbl) {
+        lbl.textContent = shouldEnable ? 'MT5: Starting…' : 'MT5: Stopping…';
+        lbl.style.color = '#f59e0b';
+    }
+
+    try {
+        const res = await fetch('/api/v1/system/mt5/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enable: shouldEnable })
+        });
+        const data = await res.json();
+        window.updateMT5SwitchUI(data);
+        if (window.setStatus) {
+            window.setStatus(
+                shouldEnable ? 'MT5 Wine Bridge started on port 8001' : 'MT5 Wine Bridge stopped — host RAM reclaimed (~500MB saved)',
+                shouldEnable ? 'info' : 'success'
+            );
+        }
+    } catch (err) {
+        console.error('Failed to toggle MT5 bridge:', err);
+        if (dot) dot.className = 'mt5-status-dot';
+        if (lbl) {
+            lbl.textContent = 'MT5: Error';
+            lbl.style.color = '#ef4444';
+        }
+        checkboxEl.checked = !shouldEnable;
+    }
+};
+
+// Poll MT5 bridge status every 10 seconds and at startup
+setInterval(window.checkMT5BridgeStatus, 10000);
+setTimeout(window.checkMT5BridgeStatus, 1000);
 

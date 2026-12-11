@@ -1,4 +1,6 @@
-# TrustLedger Patentability Audit
+# TrustLedger Patentability Audit — Historical
+
+**Current status (2026-12-10):** This July audit is **historical, not current verification**. Many findings have since been fixed, others remain stale, and several empirical novelty claims have been narrowed or rejected by later measurement. **Use `python3 verify_all.py --safety`, `docs/MODEL_RESULTS_SUMMARY.md`, `docs/EXPERIMENTS_E1_E4.md`, and currently logged `docs/DEVELOPMENT_AND_EXECUTION_JOURNAL.md` + root `ai_context/PROJECT_MEMORY.md`.** Do not quote §4 metrics, §5 readiness, or §5.5 synthetic claims as currently proven. Full currently checked-in test baseline passes **81/81 test files per-file offline**; original unchanged tests, live transport, full legacy verification, and original broader claims are not all validated. Currently supported verified scope is fail-safe execution + P-CRC marginal calibration + measured sizing + corrected evidence fusion + audit measurement; provenance-vs-time, branching calibration, refusal returns, universal coverage, R-EECR conflict value, and kernel enforcement remain unproven or contradicted.
 
 **Generated:** 2026-07-22
 **Method:** Cross-referenced all 75+ source files in `trustledger_repo_skeleton/trustledger/` against all patent analyses, research gap reports, and competitive intelligence in `prior_artsearch/` (27 patents, 18 papers, 25 product reports, 16 GitHub analyses).

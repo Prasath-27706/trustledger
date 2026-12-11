@@ -23,6 +23,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import math
 import os
 from dataclasses import asdict
 from datetime import datetime
@@ -658,6 +659,140 @@ def get_tail_bars_resampled(
             low=float(r["low"]),
             close=float(r["close"]),
             volume=float(r["volume"]),
+            symbol=sym,
+        ))
+    return _mark_gap_runs(out, minutes)
+
+
+def native_interval_minutes(symbol: str) -> Optional[int]:
+    """Detect the native bar interval (in minutes) actually stored for *symbol*.
+
+    The store directory is named ``m1/``, but a file may legitimately hold a
+    coarser series — the bundled XAUUSD file is 1-hour bars. Detecting the true
+    spacing prevents hourly rows from being resampled as if they were minutes,
+    which silently collapses 15 years of data into roughly one month.
+    """
+    path = _parquet_path(symbol)
+    if not path.exists():
+        return None
+    pf = pq.ParquetFile(path)
+    rgs = pf.metadata.num_row_groups
+    if rgs == 0:
+        return None
+    # Read only the tail row-group: enough rows for a robust median gap.
+    tbl = pf.read_row_group(rgs - 1, columns=["timestamp"])
+    ts = pd.to_datetime(tbl.to_pandas()["timestamp"])
+    if len(ts) < 3:
+        return 1
+    med = ts.diff().dropna().median()
+    if med is None or pd.isna(med):
+        return 1
+    return max(1, int(round(med.total_seconds() / 60.0)))
+
+
+# Cap on native rows read for a single request. A 1-minute store can hold
+# ~10M rows; this keeps one long-window request from loading it whole. A
+# coarser store sits far below the cap and is returned in full.
+MAX_NATIVE_ROWS_PER_REQUEST = 1_500_000
+
+
+def get_bars_for_output(symbol: str, timeframe: str, n_output: int) -> List[OHLCVBar]:
+    """Return up to *n_output* bars at *timeframe*, resampled from the store's
+    native interval.
+
+    Returns an empty list when the store is coarser than the requested
+    timeframe: finer bars cannot be synthesised honestly, so callers should
+    treat that as "no local data at this resolution" rather than inventing
+    candles.
+    """
+    path = _parquet_path(symbol)
+    if not path.exists():
+        return []
+    tf = timeframe.strip().lower()
+    minutes = _TF_MINUTES.get(tf) or _TF_MINUTES.get(timeframe.strip())
+    if minutes is None:
+        raise ValueError(f"Unsupported timeframe: {timeframe}")
+    native = native_interval_minutes(symbol) or 1
+    if native > minutes:
+        return []
+    n_output = max(1, int(n_output))
+    need = int(math.ceil(n_output * minutes / native))
+    if need > MAX_NATIVE_ROWS_PER_REQUEST and minutes > 1:
+        # A coarse timeframe over a long 1-minute store needs more native rows
+        # than the tail-read cap allows. Stream the whole store instead of
+        # truncating the window, so daily/4-hour charts still reach back to the
+        # start of the data rather than silently starting a few years ago.
+        bars = _stream_resample_full(symbol, timeframe)
+    else:
+        need = min(need, MAX_NATIVE_ROWS_PER_REQUEST)
+        bars = get_tail_bars_resampled(symbol, timeframe, need)
+    return bars[-n_output:] if len(bars) > n_output else bars
+
+
+def _stream_resample_full(symbol: str, timeframe: str) -> List[OHLCVBar]:
+    """Resample the ENTIRE store to *timeframe* by streaming row-groups.
+
+    Used when the requested window needs more native rows than
+    ``MAX_NATIVE_ROWS_PER_REQUEST``. Only the aggregated buckets are held in
+    memory (one small list per output bar), so a 9.67M-row 1-minute store can be
+    aggregated to daily bars without loading the file into RAM. Buckets are
+    calendar-aligned epoch cells, so merging per-row-group partial aggregates is
+    exact: open=first, high=max, low=min, close=last, volume=sum.
+    """
+    path = _parquet_path(symbol)
+    if not path.exists():
+        return []
+    tf = timeframe.strip().lower()
+    minutes = _TF_MINUTES.get(tf) or _TF_MINUTES.get(timeframe.strip())
+    if minutes is None:
+        raise ValueError(f"Unsupported timeframe: {timeframe}")
+    if minutes <= 1:
+        return []
+
+    pf = pq.ParquetFile(path)
+    cell = 60 * minutes
+    buckets: dict = {}
+    for i in range(pf.metadata.num_row_groups):
+        tbl = pf.read_row_group(
+            i, columns=["timestamp", "open", "high", "low", "close", "volume"]
+        )
+        df = tbl.to_pandas()
+        del tbl
+        epoch = df["timestamp"].astype("datetime64[ns]").astype("int64") // 1_000_000_000
+        b = (epoch // cell) * cell
+        g = df.groupby(b, sort=True).agg(
+            open=("open", "first"),
+            high=("high", "max"),
+            low=("low", "min"),
+            close=("close", "last"),
+            volume=("volume", "sum"),
+        )
+        del df
+        for bucket, r in g.iterrows():
+            cur = buckets.get(bucket)
+            if cur is None:
+                buckets[bucket] = [r["open"], r["high"], r["low"], r["close"], r["volume"]]
+            else:
+                if r["high"] > cur[1]:
+                    cur[1] = r["high"]
+                if r["low"] < cur[2]:
+                    cur[2] = r["low"]
+                cur[3] = r["close"]
+                cur[4] += r["volume"]
+        del g
+
+    sym = symbol.upper()
+    out = []
+    for bucket in sorted(buckets):
+        o, h, l, c, v = buckets[bucket]
+        ts = pd.Timestamp(int(bucket), unit="s").strftime("%Y-%m-%d %H:%M:%S")
+        out.append(OHLCVBar(
+            timestamp=ts,
+            open=float(o),
+            high=float(h),
+            low=float(l),
+            close=float(c),
+            volume=float(v),
             symbol=sym,
         ))
     return _mark_gap_runs(out, minutes)

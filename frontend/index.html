@@ -9,8 +9,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js (vendored locally for offline operation) -->
+    <script src="vendor/chart.min.js?v=4.4.1"></script>
     <link rel="stylesheet" href="style.css?v=20260914_svg_v1">
 </head>
 <body class="tv-theme">
@@ -28,10 +28,18 @@
             <!-- Asset Search Dropdown -->
             <div class="symbol-search-box">
                 <span class="search-icon"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8" fill="none"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-                <input type="text" id="symbol-input" value="EURUSD" readonly class="symbol-search-input" />
+                <input type="text" id="symbol-input" value="BTCUSDT" readonly class="symbol-search-input" />
                 <select id="symbol-dropdown" class="symbol-select-dropdown" onchange="onSymbolSelectChange()">
+                    <optgroup label="Centralized Crypto L2 (Bybit & Deribit)">
+                        <option value="BTCUSDT" selected>BTC/USDT</option>
+                        <option value="ETHUSDT">ETH/USDT</option>
+                        <option value="SOLUSDT">SOL/USDT</option>
+                        <option value="XRPUSDT">XRP/USDT</option>
+                        <option value="DOGEUSDT">DOGE/USDT</option>
+                        <option value="PAXGUSDT">PAXG/USDT (Gold L2)</option>
+                    </optgroup>
                     <optgroup label="Forex Currencies">
-                        <option value="EURUSD" selected>EUR/USD</option>
+                        <option value="EURUSD">EUR/USD</option>
                         <option value="GBPUSD">GBP/USD</option>
                         <option value="USDJPY">USD/JPY</option>
                         <option value="AUDUSD">AUD/USD</option>
@@ -137,6 +145,13 @@
                 </div>
             </div>
 
+            <!-- Footprint Cluster Mode Selector (Visible when Footprint Chart is active) -->
+            <div class="fp-mode-wrap" id="fp-mode-wrap" style="display:none;">
+                <button class="fp-mode-btn active" id="fp-mode-bid-ask" onclick="setFootprintMode('bid_ask')" title="Bid x Ask Order Flow (Diagonal Imbalances)">Bid × Ask</button>
+                <button class="fp-mode-btn" id="fp-mode-delta" onclick="setFootprintMode('delta')" title="Delta Footprint (Net Delta per Price Rung)">Delta</button>
+                <button class="fp-mode-btn" id="fp-mode-volume" onclick="setFootprintMode('volume_profile')" title="Volume Profile Footprint (Volume Distribution Heat)">Profile</button>
+            </div>
+
             <div class="header-divider"></div>
             <div class="ind-btn-wrap" id="ind-btn-wrap">
                 <button class="tv-hdr-btn" id="hdr-ind-btn" onclick="toggleIndicators(event)"><span class="btn-icon">fx</span> Indicators</button>
@@ -151,8 +166,144 @@
                     <label class="ind-item"><input type="checkbox" data-ind-type="edl" onchange="setIndicator(this)"> <span class="ind-chip" style="color:#3b82f6">—</span> EDL Uncertainty &amp; Expansion</label>
                 </div>
             </div>
-            <button class="tv-hdr-btn" id="hdr-replay-btn"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24" style="margin-right:2px;"><polygon points="6 4 19 12 6 20" fill="currentColor" stroke="none"/></svg> Replay</button>
-            <button class="tv-hdr-btn" id="tester-toggle-btn" onclick="StrategyTester.toggle()" title="Strategy Tester (Ctrl+T)"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg> Strategy Tester</button>
+
+            <!-- Institutional Order Flow Suite -->
+            <div class="ind-btn-wrap" id="orderflow-tools-wrap">
+                <button class="tv-hdr-btn" id="hdr-orderflow-btn" onclick="toggleOrderflowPanel(event)" title="Institutional Order Flow & Liquidity Suite">
+                    <svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24" style="margin-right:4px;">
+                        <path d="M3 20h18M5 16l4-8 4 5 6-9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="9" cy="8" r="2.5" fill="#10b981"/>
+                        <circle cx="13" cy="13" r="2" fill="#f43f5e"/>
+                    </svg>
+                    <span>Order Flow</span>
+                    <span class="btn-arrow"><svg class="tv-icon" style="width:10px; height:10px; margin-left:3px;" viewBox="0 0 24 24"><polygon points="6 9 12 15 18 9" fill="currentColor"/></svg></span>
+                </button>
+                <div class="ind-panel orderflow-panel" id="orderflow-panel" style="display:none; min-width:260px;">
+                    <div class="ind-panel-title">Institutional Order Flow Suite</div>
+
+                    <!-- Footprint Cluster Modes -->
+                    <div class="of-tool-section" id="of-fp-mode-section">
+                        <div class="of-tool-header" style="margin-bottom:6px;">
+                            <span style="font-weight:600; font-size:0.75rem; color:var(--tv-text-primary);">📊 Footprint Cluster Mode</span>
+                        </div>
+                        <div class="fp-mode-segmented" style="display:flex; gap:4px; padding:2px 0 6px 0;">
+                            <button type="button" class="fp-mode-pill active" id="of-mode-bid-ask" onclick="setFootprintMode('bid_ask')">Bid × Ask</button>
+                            <button type="button" class="fp-mode-pill" id="of-mode-delta" onclick="setFootprintMode('delta')">Delta</button>
+                            <button type="button" class="fp-mode-pill" id="of-mode-volume" onclick="setFootprintMode('volume_profile')">Profile</button>
+                        </div>
+                    </div>
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 1. Liquidity Depth Heatmap -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600;">
+                                <input type="checkbox" id="of-heatmap-enable" onchange="toggleHeatmap(this.checked)">
+                                <span>🌊 Liquidity Depth Heatmap</span>
+                            </label>
+                        </div>
+                        <div class="of-tool-suboptions" id="of-heatmap-options" style="padding-left:22px; font-size:0.75rem;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                                <span style="color:var(--tv-text-secondary);">Palette:</span>
+                                <select id="of-heatmap-palette" class="tv-select-sm" onchange="changeHeatmapPalette(this.value)">
+                                    <option value="deepcharts_thermal" selected>DeepCharts Thermal</option>
+                                    <option value="obsidian_gold">Obsidian Gold</option>
+                                    <option value="inferno">Inferno</option>
+                                    <option value="cyberpunk">Cyberpunk</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; align-items:center; justify-content:space-between;">
+                                <span style="color:var(--tv-text-secondary);">Opacity:</span>
+                                <input type="range" id="of-heatmap-opacity" min="0.1" max="0.9" step="0.05" value="0.55" style="width:90px;" oninput="changeHeatmapOpacity(this.value)">
+                                <span id="of-heatmap-opacity-val" style="width:28px; text-align:right; font-family:monospace;">55%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 2. Real-Time Trade Volume Bubbles -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600;">
+                                <input type="checkbox" id="of-bubbles-enable" onchange="toggleVolumeBubbles(this.checked)">
+                                <span>🫧 Trade Volume Bubbles</span>
+                            </label>
+                        </div>
+                        <div class="of-tool-suboptions" id="of-bubbles-options" style="padding-left:22px; font-size:0.75rem;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                                <span style="color:var(--tv-text-secondary);">Min Vol:</span>
+                                <input type="number" id="of-bubbles-minvol" min="1" max="5000" step="5" value="10" class="tv-input-sm" style="width:70px;" onchange="changeBubblesMinVol(this.value)">
+                            </div>
+                            <div style="display:flex; align-items:center; justify-content:space-between;">
+                                <span style="color:var(--tv-text-secondary);">Color Mode:</span>
+                                <select id="of-bubbles-color-mode" class="tv-select-sm" onchange="changeBubblesColorMode(this.value)">
+                                    <option value="side">Trade Side</option>
+                                    <option value="delta">Net Delta Aggression</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 3. CVD & Trapped Trader Absorption -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600;">
+                                <input type="checkbox" id="of-cvd-enable" onchange="toggleCVDIndicator(this.checked)">
+                                <span>📉 Cumulative Volume Delta (CVD)</span>
+                            </label>
+                        </div>
+                        <div class="of-tool-suboptions" id="of-cvd-options" style="padding-left:22px; font-size:0.75rem;">
+                            <label class="ind-item" style="font-size:0.73rem; padding:2px 0;">
+                                <input type="checkbox" id="of-absorption-enable" onchange="toggleAbsorptionAlerts(this.checked)" checked>
+                                <span>Absorption Trapped Traders</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 4. Visible Range Volume Profile (VRVP) -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600;">
+                                <input type="checkbox" id="of-vrvp-enable" onchange="toggleVRVP(this.checked)">
+                                <span>📦 Visible Range Profile (VRVP)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 5. Options Gamma Exposure (GEX) -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600;">
+                                <input type="checkbox" id="of-gex-enable" onchange="toggleGEX(this.checked)">
+                                <span>⚡ Options Gamma Exposure (GEX)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="height:1px; background:var(--tv-border-subtle); margin:6px 0;"></div>
+
+                    <!-- 6. Feed Integrity & Synthetic Fallbacks -->
+                    <div class="of-tool-section">
+                        <div class="of-tool-header">
+                            <label class="ind-item" style="font-weight:600; display:flex; align-items:center; justify-content:space-between;">
+                                <span>🛡️ Synthetic Fallback Gating</span>
+                                <input type="checkbox" id="of-synthetic-enable" onchange="toggleSyntheticFallback(this.checked)">
+                            </label>
+                        </div>
+                        <div style="padding-left:4px; font-size:0.70rem; color:var(--tv-text-secondary); line-height:1.2; margin-top:2px;">
+                            Off = Strict Live ECN/CME depth only. On = ATR/Kernel synthetic simulation fallback.
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <button class="tv-hdr-btn" id="tester-toggle-btn" onclick="StrategyTester.toggle()" title="Strategy Tester (Ctrl+T)"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg> Tester</button>
             <span class="bt-mode-badge" id="bt-mode-badge" style="display:none">[BACKTEST]</span>
 
             <button class="tv-hdr-btn bt-exit-btn" id="bt-exit-btn" style="display:none" onclick="ReplayController.exitReplay()" title="Leave backtest and return to live data"><svg class="tv-icon tv-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Exit Backtest</button>
@@ -166,6 +317,13 @@
                 <span class="chip-dot"></span>
                 <span class="chip-label" id="terminal-account-id">acc_1</span>
                 <span class="chip-val highlight-green" id="terminal-equity">$10,000.00</span>
+            </div>
+
+            <!-- On-Demand MT5 Wine Bridge Toggle -->
+            <div class="mt5-toggle-wrapper" id="mt5-toggle-container" title="Toggle On-Demand MT5 Wine Bridge (Saves ~500MB RAM when OFF)">
+                <span class="mt5-status-dot" id="mt5-status-dot"></span>
+                <label for="mt5-switch-checkbox" class="mt5-toggle-lbl" id="mt5-toggle-label">MT5: OFF</label>
+                <input type="checkbox" id="mt5-switch-checkbox" class="toggle-switch-checkbox" onchange="toggleMT5Bridge(this)" />
             </div>
 
             <!-- Research Panels Toggle -->
@@ -196,6 +354,9 @@
             </button>
             <button class="toolbar-btn" title="Volume Profile Brush" id="tool-brush">
                 <svg class="tv-icon" viewBox="0 0 24 24"><path d="M17 3a2.4 2.4 0 0 1 3.4 3.4L7.5 19.3 2 20.8l1.5-5.5L17 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="toolbar-btn" title="Risk / Reward Projection Box" id="tool-riskreward">
+                <svg class="tv-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="8" fill="rgba(16,185,129,0.25)" stroke="#10b981" stroke-width="1.4"/><rect x="3" y="11" width="18" height="10" fill="rgba(244,63,94,0.25)" stroke="#f43f5e" stroke-width="1.4"/><line x1="3" y1="11" x2="21" y2="11" stroke="#f8fafc" stroke-width="1.6" stroke-dasharray="3 2"/></svg>
             </button>
             <div class="toolbar-divider"></div>
             <button class="toolbar-btn" title="Zoom In" id="tool-zoomin">
@@ -1573,24 +1734,15 @@
     </div>
 
     <!-- Scripts -->
-    <script src="dag_renderer.js?v=20260914_svg_v1"></script>
-    <script src="orderflow_chart.js?v=20260914_svg_v1"></script>
-    <script src="replay_engine.js?v=20260914_svg_v1"></script>
-    <script src="workspace_engine.js?v=20260914_svg_v1"></script>
-    <script src="broker_engine.js?v=20260914_svg_v1"></script>
-    <script src="trading_engine.js?v=20260914_svg_v1"></script>
-    <script src="pane_chart_manager.js?v=20260914_svg_v1"></script>
-    <script src="strategy_tester.js?v=20260914_svg_v1"></script>
-    <script src="app.js?v=20260914_svg_v1"></script>
-    <script src="dag_renderer.js?v=20260918_zoom_persist"></script>
-    <script src="orderflow_chart.js?v=20260918_zoom_persist"></script>
-    <script src="replay_engine.js?v=20260918_zoom_persist"></script>
-    <script src="workspace_engine.js?v=20260918_zoom_persist"></script>
-    <script src="broker_engine.js?v=20260918_zoom_persist"></script>
-    <script src="trading_engine.js?v=20260918_zoom_persist"></script>
-    <script src="pane_chart_manager.js?v=20260918_zoom_persist"></script>
-    <script src="strategy_tester.js?v=20260918_zoom_persist"></script>
-    <script src="app.js?v=20260918_zoom_persist"></script>
+    <script src="dag_renderer.js?v=20261015_of_v2"></script>
+    <script src="orderflow_chart.js?v=20261128_of_v9"></script>
+    <script src="replay_engine.js?v=20261015_of_v2"></script>
+    <script src="workspace_engine.js?v=20261015_of_v2"></script>
+    <script src="broker_engine.js?v=20261015_of_v2"></script>
+    <script src="trading_engine.js?v=20261015_of_v2"></script>
+    <script src="pane_chart_manager.js?v=20261015_of_v2"></script>
+    <script src="strategy_tester.js?v=20261015_of_v2"></script>
+    <script src="app.js?v=20261128_of_v9"></script>
 
 </body>
 </html>

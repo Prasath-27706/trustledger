@@ -1,6 +1,6 @@
 """
 Master Empirical Benchmark: Dirichlet Evidential Deep Learning on Real Historical Market Data
-SRS / Patent Defense Ref: Theorem 1 (Bounded Recalibration) & Invention B (R-EECR)
+SRS / Patent Ref: Theorem 1 (Bounded Recalibration) & Invention B (R-EECR)
 
 Trains DirichletEvidentialModel on 2,000+ real MT5 / CSV historical candlestick bars (EURUSD).
 Evaluates classification accuracy, epistemic uncertainty (u) spikes during real market volatility shifts,
@@ -8,6 +8,7 @@ and integration with Meta-Cognitive Guardian (M_t) and P-CRC conformal predictio
 """
 import os
 import sys
+from pathlib import Path
 import numpy as np
 from typing import Dict, Any
 
@@ -16,15 +17,41 @@ from layer3_regime.edl_loss_trainer import DirichletEvidentialModel, softplus
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth
 from layer3_regime.classifier import Regime
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_EURUSD_CSV = PROJECT_ROOT / "data" / "EURUSD_1h.csv"
+
+
+def _resolve_eurusd_csv() -> str:
+    env_path = os.environ.get("TRUSTLEDGER_EURUSD_CSV")
+    if env_path:
+        return env_path
+
+    data_dir = os.environ.get("TRUSTLEDGER_DATA_DIR")
+    workspace_root = PROJECT_ROOT.parent.parent
+    candidates = [
+        Path(data_dir) / "EURUSD_1h.csv" if data_dir else None,
+        DEFAULT_EURUSD_CSV,
+        workspace_root / "data" / "EURUSD_1h.csv",
+        PROJECT_ROOT.parent / "data" / "EURUSD_1h.csv",
+        Path.cwd() / "data" / "EURUSD_1h.csv",
+    ]
+    for candidate in candidates:
+        if candidate and candidate.exists():
+            return str(candidate)
+    return str(DEFAULT_EURUSD_CSV)
+
 
 def run_real_data_edl_benchmark(
-    csv_path: str = "/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/EURUSD_1h.csv",
+    csv_path: str | None = None,
     train_bars: int = 1500,
     test_bars: int = 500
 ) -> Dict[str, Any]:
     """
     Executes end-to-end Dirichlet Evidential Deep Learning training and evaluation on real EURUSD historical candles.
     """
+    if csv_path is None:
+        csv_path = _resolve_eurusd_csv()
+
     print("=======================================================================")
     print("REAL MARKET DATA EVIDENTIAL DEEP LEARNING (EDL) EMPIRICAL BENCHMARK")
     print("=======================================================================")

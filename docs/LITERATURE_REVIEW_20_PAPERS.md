@@ -4,8 +4,8 @@
 **Academic Year:** 2026–2027  
 **School:** School of Computer Science and Engineering (SCOPE), VIT Vellore  
 **Guide Name:** Prof. Mohamed Yousuff A R  
-**Student Name:** Prasath (DP) | **Reg No:** `22MID0072`  
-**Project Title:** System and Method for Calibration-Driven Risk Budget Allocation Across Independently-Governed Trading Accounts Under Externally Imposed Compliance Constraints  
+**Student Name:** Dhivya Prasath K | **Reg No:** `22MID0072`  
+**Project Title:** Evidential Deep Learning for Risk Calibration and Execution Safety in Financial Systems  
 **Working Name:** TrustLedger — A Provenance-Calibrated Algorithmic Trading Operations Platform  
 
 ---

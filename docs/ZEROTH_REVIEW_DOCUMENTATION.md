@@ -12,7 +12,7 @@
 
 | Attribute | Details |
 | :--- | :--- |
-| **Student Name** | Prasath (DP) |
+| **Student Name** | Dhivya Prasath K |
 | **Registration No.** | `22MID0072` |
 | **Program** | M.Tech (Integrated) Computer Science & Engineering (Data Science) |
 | **Guide Name** | **Prof. Mohamed Yousuff A R** |

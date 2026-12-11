@@ -135,6 +135,7 @@ COMMON_ALIASES = {
 }
 
 _symbol_cache = {"names": None, "ts": 0.0}
+_mock_positions: dict = {}
 
 
 def _live_symbol_names() -> list:
@@ -229,6 +230,7 @@ class OrderPayload(BaseModel):
 class ClosePayload(BaseModel):
     account_id: str
     symbol: str
+    ticket: Optional[int] = None
 
 
 class ModifyPayload(BaseModel):
@@ -410,14 +412,20 @@ def place_order(payload: OrderPayload):
             "reason": "MT5 terminal not connected."
         }
 
-    fill_mode = _resolve_fill_mode(payload.symbol)
+    sym = resolve_symbol(payload.symbol)
+    mt5.symbol_select(sym, True)
+    fill_mode = _resolve_fill_mode(sym)
+    tick = mt5.symbol_info_tick(sym)
+    if tick is None:
+        return {"status": "failed", "reason": f"No tick available for {sym}: {mt5.last_error()}"}
+    req_price = float(tick.ask if order_type == mt5.ORDER_TYPE_BUY else tick.bid)
 
     request = {
         "action": mt5.TRADE_ACTION_DEAL,
-        "symbol": payload.symbol,
+        "symbol": sym,
         "volume": payload.volume,
         "type": order_type,
-        "price": mt5.symbol_info_tick(payload.symbol).ask if order_type == mt5.ORDER_TYPE_BUY else mt5.symbol_info_tick(payload.symbol).bid,
+        "price": req_price,
         "deviation": 20,
         "magic": 222007,
         "comment": "TrustLedger Execution Gate",
@@ -437,34 +445,53 @@ def place_order(payload: OrderPayload):
             "reason": f"MT5 trade send failed: code {result.retcode}, error: {mt5.last_error()}"
         }
 
+    fill_price = float(getattr(result, "price", 0.0) or req_price)
     return {
         "status": "success",
         "ticket": result.order,
-        "symbol": payload.symbol,
-        "volume": payload.volume
+        "symbol": sym,
+        "volume": payload.volume,
+        "price": fill_price,
     }
 
 
 @app.post("/close")
 def close_position(payload: ClosePayload):
     """
-    Closes open positions on a given symbol.
+    Closes open positions on a given symbol (or a specific ticket when provided),
+    returning realised PnL metadata for TrustLedger's live risk ledger.
     """
     if not MT5_AVAILABLE:
         logger.info(f"Mocking position close for symbol: {payload.symbol}")
-        return {"status": "success"}
+        return {"status": "success", "closed": []}
 
     if not _ensure_mt5():
         return {"status": "failed", "reason": "MT5 terminal not connected."}
 
-    positions = mt5.positions_get(symbol=payload.symbol)
+    sym = resolve_symbol(payload.symbol)
+    positions = mt5.positions_get(ticket=int(payload.ticket)) if payload.ticket is not None else mt5.positions_get(symbol=sym)
+    if not positions and payload.ticket is None and sym != payload.symbol:
+        positions = mt5.positions_get(symbol=payload.symbol)
     if not positions:
-        return {"status": "success", "message": "No open positions found to close."}
+        return {"status": "success", "message": "No open positions found to close.", "closed": []}
+
+    closed_records = []
+    out_entries = {
+        getattr(mt5, "DEAL_ENTRY_OUT", 1),
+        getattr(mt5, "DEAL_ENTRY_INOUT", 2),
+        getattr(mt5, "DEAL_ENTRY_OUT_BY", 3),
+    }
     for pos in positions:
         # Send opposite order to close out the position deal
         close_type = mt5.ORDER_TYPE_SELL if pos.type == mt5.ORDER_TYPE_BUY else mt5.ORDER_TYPE_BUY
-        price = mt5.symbol_info_tick(payload.symbol).bid if close_type == mt5.ORDER_TYPE_SELL else mt5.symbol_info_tick(payload.symbol).ask
-        
+        tick = mt5.symbol_info_tick(pos.symbol)
+        if tick is None:
+            return {"status": "failed", "reason": f"No tick for {pos.symbol}"}
+        price = float(tick.bid if close_type == mt5.ORDER_TYPE_SELL else tick.ask)
+        pre_profit = float(getattr(pos, "profit", 0.0) or 0.0)
+        entry_px = float(getattr(pos, "price_open", 0.0) or 0.0)
+        pos_side = "BUY" if pos.type == mt5.ORDER_TYPE_BUY else "SELL"
+
         request = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": pos.symbol,
@@ -485,7 +512,81 @@ def close_position(payload: ClosePayload):
                 "reason": f"Failed to close position {pos.ticket}: {result.comment}"
             }
 
-    return {"status": "success"}
+        realised_pnl = pre_profit
+        close_px = float(getattr(result, "price", 0.0) or price)
+        try:
+            deals = mt5.history_deals_get(position=int(pos.ticket))
+            if deals:
+                closing = [d for d in deals if getattr(d, "entry", -1) in out_entries]
+                if closing:
+                    realised_pnl = sum(
+                        float(getattr(d, "profit", 0.0) or 0.0)
+                        + float(getattr(d, "commission", 0.0) or 0.0)
+                        + float(getattr(d, "swap", 0.0) or 0.0)
+                        for d in closing
+                    )
+                    close_px = float(getattr(closing[-1], "price", close_px) or close_px)
+        except Exception:
+            pass
+
+        closed_records.append({
+            "ticket": int(pos.ticket),
+            "symbol": str(pos.symbol),
+            "side": pos_side,
+            "volume": float(pos.volume),
+            "entryPrice": entry_px,
+            "closePrice": close_px,
+            "profit": round(float(realised_pnl), 6),
+        })
+
+    return {"status": "success", "closed": closed_records}
+
+
+@app.get("/deals")
+def get_closed_deals(days: int = 7, position_id: Optional[int] = None):
+    """Returns recent closing deals (SL/TP/manual exits) from MT5 history."""
+    if not MT5_AVAILABLE:
+        return {"status": "success", "deals": []}
+
+    if not _ensure_mt5():
+        return {"status": "success", "deals": []}
+
+    from datetime import datetime, timedelta, timezone
+    out_entries = {
+        getattr(mt5, "DEAL_ENTRY_OUT", 1),
+        getattr(mt5, "DEAL_ENTRY_INOUT", 2),
+        getattr(mt5, "DEAL_ENTRY_OUT_BY", 3),
+    }
+    try:
+        if position_id is not None:
+            raw_deals = mt5.history_deals_get(position=int(position_id))
+        else:
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            since = now - timedelta(days=max(1, min(int(days), 90)))
+            raw_deals = mt5.history_deals_get(since, now + timedelta(minutes=5))
+    except Exception:
+        raw_deals = None
+
+    if not raw_deals:
+        return {"status": "success", "deals": []}
+
+    deals = []
+    for d in raw_deals:
+        if getattr(d, "entry", -1) not in out_entries:
+            continue
+        deals.append({
+            "deal": int(getattr(d, "ticket", 0) or 0),
+            "order": int(getattr(d, "order", 0) or 0),
+            "position_id": int(getattr(d, "position_id", 0) or 0),
+            "symbol": str(getattr(d, "symbol", "") or ""),
+            "volume": float(getattr(d, "volume", 0.0) or 0.0),
+            "price": float(getattr(d, "price", 0.0) or 0.0),
+            "profit": float(getattr(d, "profit", 0.0) or 0.0),
+            "commission": float(getattr(d, "commission", 0.0) or 0.0),
+            "swap": float(getattr(d, "swap", 0.0) or 0.0),
+            "time": int(getattr(d, "time", 0) or 0),
+        })
+    return {"status": "success", "deals": deals}
 
 
 @app.post("/modify")
@@ -581,6 +682,24 @@ def get_tick(symbol: str):
     if raw is None:
         return {"status": "error", "message": f"No tick for {symbol}: {mt5.last_error()}"}
 
+    # Fetch authoritative current M1 bar snapshot directly from MT5 terminal
+    bar_info = None
+    try:
+        rates = mt5.copy_rates_from_pos(symbol, mt5.TIMEFRAME_M1, 0, 1)
+        if rates is not None and len(rates) > 0:
+            r = rates[0]
+            vol = float(r["tick_volume"] if "tick_volume" in r.dtype.names else (r["real_volume"] if "real_volume" in r.dtype.names else 0.0))
+            bar_info = {
+                "time": int(r["time"]),
+                "open": float(r["open"]),
+                "high": float(r["high"]),
+                "low": float(r["low"]),
+                "close": float(r["close"]),
+                "volume": vol
+            }
+    except Exception as e:
+        logger.debug(f"Could not copy current bar for {symbol}: {e}")
+
     return {
         "status": "success",
         "symbol": symbol,
@@ -588,7 +707,14 @@ def get_tick(symbol: str):
         "bid": float(raw.bid),
         "ask": float(raw.ask),
         "last": float(raw.last or raw.bid),
-        "volume": float(raw.volume or 0.0)
+        "volume": float(raw.volume or 0.0),
+        "bar": bar_info,
+        "bar_time": bar_info["time"] if bar_info else None,
+        "bar_open": bar_info["open"] if bar_info else None,
+        "bar_high": bar_info["high"] if bar_info else None,
+        "bar_low": bar_info["low"] if bar_info else None,
+        "bar_close": bar_info["close"] if bar_info else None,
+        "bar_volume": bar_info["volume"] if bar_info else None,
     }
 
 

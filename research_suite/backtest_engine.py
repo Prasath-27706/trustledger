@@ -81,6 +81,10 @@ class PipelineSnapshot:
     m_t: float = 0.0
     gate_approved: bool = True
     gate_reason: str = "approved"
+    size_scale: float = 1.0
+    expansion_prob: Optional[float] = None
+    vol_expansion: Optional[bool] = None
+    edl_mode: str = "none"
     signal: str = "HOLD"
     trade_executed: bool = False
 
@@ -348,30 +352,70 @@ def compute_metrics(trades: List[Trade], equity_curve: List[float],
 # ---------------------------------------------------------------------------
 
 class TrustLedgerPipeline:
-    def __init__(self, use_edl=True, use_crc=True, use_guardian=True):
+    def __init__(self, use_edl=True, use_crc=True, use_guardian=True, timeframe: str = "1H"):
         self.use_edl = use_edl
         self.use_crc = use_crc
         self.use_guardian = use_guardian
-        self._edl = None
+        self.timeframe = timeframe
+        self._bin = None
+        self._bin_resolved = False
+        self._rule_clf = None
         self._pcrc = None
         self._guardian = None
         self._extractor = None
         self._bar_history: List[Bar] = []
         self._nonconformity_history: List[float] = []
+        self._pending_prediction: Optional[float] = None
+        self._settled_count: int = 0
+        self._q_rel_history: List[float] = []
+
+    @staticmethod
+    def _bar_epoch(ts: str) -> float:
+        """Bar timestamp -> epoch seconds, matching engine/mechanism_pipeline._epoch."""
+        try:
+            dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        except ValueError:
+            dt = datetime.fromisoformat(str(ts).replace(" ", "T"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
 
     def _ensure_models(self):
-        if self._edl is None and self.use_edl:
-            from layer3_regime.evidential_edl import DirichletEvidentialNN
-            self._edl = DirichletEvidentialNN(num_classes=3, seed=42)
+        if self._rule_clf is None and self.use_edl:
+            # Deterministic regime source (RegimeClassifier thresholds) — the
+            # archived 3-class net is never loaded on this execution path.
+            from layer3_regime.classifier import RegimeClassifier
+            self._rule_clf = RegimeClassifier()
         if self._pcrc is None and self.use_crc:
             from layer4_calibration.pcrc import ProvenanceConformalController
             self._pcrc = ProvenanceConformalController(target_coverage=0.95)
         if self._guardian is None and self.use_guardian:
             from layer2_validation.guardian import MetaCognitiveGuardian
-            self._guardian = MetaCognitiveGuardian()
+            # Parity with the deployed chain (engine/mechanism_pipeline.py).
+            self._guardian = MetaCognitiveGuardian(max_epistemic_uncertainty=0.60)
         if self._extractor is None:
             from layer3_regime.real_data_pipeline import RealDataFeatureExtractor
             self._extractor = RealDataFeatureExtractor()
+
+    def _update_size_scale(self, snap: PipelineSnapshot, bar: Bar) -> None:
+        """Dynamic sizing ladder (gold_snap_benchmark.py:335-355):
+        size_scale = min(u_scale, conf_scale), warmup -> 1.0."""
+        conf_scale = 1.0
+        if snap.conformal_q > 0.0:
+            q_rel = snap.conformal_q / max(bar.close, 1e-12)
+            self._q_rel_history.append(q_rel)
+            if len(self._q_rel_history) > 200:
+                self._q_rel_history = self._q_rel_history[-200:]
+            if len(self._q_rel_history) > 10:
+                conf_scale = float(np.clip(
+                    float(np.median(self._q_rel_history)) / max(q_rel, 1e-12), 0.0, 1.5,
+                ))
+        u_scale = 1.0
+        if snap.epistemic_u > 0.38:
+            u_scale = 0.5
+        elif snap.epistemic_u < 0.25 and snap.vol_expansion is True:
+            u_scale = 1.5
+        snap.size_scale = round(float(min(u_scale, conf_scale)), 4)
 
     def process_bar(self, bar: Bar, signal: str = "HOLD") -> PipelineSnapshot:
         self._ensure_models()
@@ -381,63 +425,113 @@ class TrustLedgerPipeline:
             symbol=bar.symbol, price=bar.close, signal=signal,
         )
 
-        if self.use_edl and len(self._bar_history) > 50:
+        if self.use_edl:
+            # Rule-based regime on real indicator features (RegimeClassifier
+            # thresholds) — the archived 3-class net is never loaded here.
             try:
-                bars_dicts = [
-                    {"timestamp": b.timestamp, "open": b.open, "high": b.high,
-                     "low": b.low, "close": b.close, "volume": b.volume}
-                    for b in self._bar_history
-                ]
-                X, Y, samples = self._extractor.extract_features_and_labels(bars_dicts, symbol=bar.symbol)
-                last = samples[-1]
-                from layer3_regime.classifier import RegimeFeatures
-                features = RegimeFeatures(
-                    atr=last.atr, adx=last.adx, realised_volatility=last.realised_volatility,
-                    log_return=last.log_return, volume_ratio=last.volume_ratio,
-                )
-                outcome = self._edl.predict(features)
-                snap.regime = outcome.predicted_regime.value
-                snap.beliefs = {k.value: round(v, 4) for k, v in outcome.beliefs.items()}
-                snap.epistemic_u = round(outcome.epistemic_uncertainty_u, 4)
+                if len(self._bar_history) >= 20:
+                    bars_dicts = [
+                        {"timestamp": b.timestamp, "open": b.open, "high": b.high,
+                         "low": b.low, "close": b.close, "volume": b.volume}
+                        for b in self._bar_history
+                    ]
+                    X, Y, samples = self._extractor.extract_features_and_labels(bars_dicts, symbol=bar.symbol)
+                    last = samples[-1]
+                    from layer3_regime.classifier import RegimeFeatures
+                    rf = RegimeFeatures(
+                        atr=last.atr, adx=last.adx, realised_volatility=last.realised_volatility,
+                        log_return=last.log_return, volume_ratio=last.volume_ratio,
+                    )
+                    snap.regime = self._rule_clf.classify(rf).value
+                    snap.beliefs = {snap.regime: 1.0}
             except Exception:
                 snap.regime = "ranging"
-                snap.epistemic_u = 0.5
-
-        if self.use_crc and len(self._nonconformity_history) > 10:
+            # Binary expansion head: u + expansion flag; sensor-only when no
+            # head is trained for this symbol/timeframe (edl_mode stays "none").
             try:
-                now = float(time.time())
-                interval = self._pcrc.calibrate_prediction(bar.close, current_time=now)
-                snap.conformal_lower = round(interval.lower_bound, 6)
-                snap.conformal_upper = round(interval.upper_bound, 6)
-                snap.conformal_q = round(interval.quantile_q, 6)
+                if not self._bin_resolved:
+                    from layer3_regime.binary_edl import BinaryExpansionHead
+                    self._bin = BinaryExpansionHead.resolve(bar.symbol, self.timeframe)
+                    self._bin_resolved = True
+                if self._bin is not None:
+                    from layer3_regime.binary_edl import extract_features_for_head
+                    f_head = extract_features_for_head(self._bin, self._bar_history)
+                    if f_head is not None:
+                        out = self._bin.predict(f_head)
+                        snap.epistemic_u = round(out.u, 4)
+                        snap.expansion_prob = round(out.p_expand, 4)
+                        snap.vol_expansion = out.expansion
+                        snap.edl_mode = "binary"
             except Exception:
-                snap.conformal_lower = bar.close * 0.999
-                snap.conformal_upper = bar.close * 1.001
+                # No model numbers rather than fabricated ones.
+                snap.epistemic_u = 0.0
+                snap.expansion_prob = None
+                snap.vol_expansion = None
+                snap.edl_mode = "none"
+
+        if self.use_crc:
+            epoch = self._bar_epoch(bar.timestamp)
+            # Settle the previous bar's forecast against this bar's close so the
+            # P-CRC provenance history actually grows (it drives the quantile).
+            if self._pending_prediction is not None:
+                self._pcrc.record_execution(
+                    node_id=f"rc_{self._settled_count}",
+                    prediction=self._pending_prediction,
+                    actual_outcome=bar.close,
+                    slippage=0.0,
+                    timestamp=epoch,
+                )
+                self._settled_count += 1
+            self._pending_prediction = bar.close
+            if self._settled_count > 10:
+                try:
+                    interval = self._pcrc.calibrate_prediction(bar.close, current_time=epoch)
+                    snap.conformal_lower = round(interval.lower_bound, 6)
+                    snap.conformal_upper = round(interval.upper_bound, 6)
+                    snap.conformal_q = round(interval.quantile_q, 6)
+                except Exception:
+                    snap.conformal_lower = bar.close * 0.999
+                    snap.conformal_upper = bar.close * 1.001
 
         if self.use_guardian:
             try:
                 from layer2_validation.guardian import MarketFeedHealth
+                from layer3_regime.classifier import Regime
                 feed = MarketFeedHealth(
                     latency_ms=10.0, bid_ask_spread=0.0001,
                     normal_spread_baseline=0.0001, is_stale=False,
                 )
-                decision = self._guardian.evaluate(
-                    feed_health=feed, regime=snap.regime, epistemic_uncertainty=snap.epistemic_u,
+                try:
+                    regime = Regime(snap.regime)
+                except ValueError:
+                    regime = Regime.RANGING
+                # Conformal radius is passed RELATIVE to price: P-CRC scores are
+                # in price units, guardian's max_conformal_radius=0.02 is a ~2% bound.
+                decision = self._guardian.inspect_decision(
+                    strategy_id="research_backtest",
+                    feed_health=feed,
+                    conformal_radius=snap.conformal_q / max(bar.close, 1e-12),
+                    regime=regime,
+                    epistemic_uncertainty=snap.epistemic_u,
+                    # False -> LOW_VOLATILITY_EXPANSION; None (no head) -> inactive.
+                    vol_expansion_detected=snap.vol_expansion,
                 )
-                snap.m_t = round(decision.m_t, 4) if hasattr(decision, "m_t") else 0.0
+                snap.m_t = round(float(decision.metrics.get("m_t", decision.composite_score)), 4)
+                snap.gate_approved = decision.approved
+                snap.gate_reason = decision.refusal_reason or "approved"
             except Exception:
+                # Fail closed: if the guardian cannot rule, the trade cannot pass.
                 snap.m_t = 0.0
+                snap.gate_approved = False
+                snap.gate_reason = "guardian_error"
 
-        if snap.epistemic_u > 0.7 or snap.m_t > 0.6:
-            snap.gate_approved = False
-            snap.gate_reason = f"u={snap.epistemic_u:.3f} m_t={snap.m_t:.3f}"
-        else:
-            snap.gate_approved = True
-            snap.gate_reason = "approved"
+        self._update_size_scale(snap, bar)
 
         return snap
 
     def update_nonconformity(self, error: float):
+        """Passive stat only — the P-CRC history feeding the conformal band is
+        grown via pcrc.record_execution() inside process_bar()."""
         self._nonconformity_history.append(error)
         if len(self._nonconformity_history) > 200:
             self._nonconformity_history = self._nonconformity_history[-200:]
@@ -621,23 +715,30 @@ def execute_strategy_code(code: str) -> Optional[BaseStrategy]:
 class AlgoBacktestEngine:
     """Runs a BaseStrategy instance on historical bars, tracking the TrustLedger pipeline."""
 
-    def __init__(self, initial_balance=10000.0, use_pipeline=True):
+    def __init__(self, initial_balance=10000.0, use_pipeline=True, timeframe: str = "1H"):
         self.initial_balance = initial_balance
         self.use_pipeline = use_pipeline
         self.pipeline = TrustLedgerPipeline(
             use_edl=use_pipeline, use_crc=use_pipeline, use_guardian=use_pipeline,
+            timeframe=timeframe,
         )
         # Internal mutable state (used by Portfolio callbacks)
         self._balance: float = initial_balance
         self._open_trades: List[Trade] = []
         self._closed_trades: List[Trade] = []
         self._ticket_counter: int = 1
+        self._last_snap: Optional[PipelineSnapshot] = None
 
     def _pip_value(self, symbol: str) -> float:
         return _pip_value(symbol)
 
     def _open_trade(self, side: str, volume: float, bar: Bar, bar_idx: int,
                     tp_pips: float = 0.0, sl_pips: float = 0.0):
+        snap = self._last_snap if self.use_pipeline else None
+        if snap is not None:
+            if snap.size_scale <= 0.0:
+                return
+            volume = max(0.01, round(volume * snap.size_scale, 2))
         pv = _pip_value(bar.symbol)
         tp_price = None
         sl_price = None
@@ -656,6 +757,9 @@ class AlgoBacktestEngine:
             entry_bar_idx=bar_idx,
             tp_price=tp_price,
             sl_price=sl_price,
+            regime_at_entry=snap.regime if snap else "",
+            uncertainty_at_entry=snap.epistemic_u if snap else 0.0,
+            m_t_at_entry=snap.m_t if snap else 0.0,
         )
         self._ticket_counter += 1
         self._open_trades.append(trade)
@@ -721,6 +825,7 @@ class AlgoBacktestEngine:
         self._open_trades = []
         self._closed_trades = []
         self._ticket_counter = 1
+        self._last_snap = None
 
         equity_curve: List[float] = []
         snapshots: List[Dict] = []
@@ -736,6 +841,7 @@ class AlgoBacktestEngine:
                     bar_index=i, timestamp=bar.timestamp, symbol=symbol,
                     price=bar.close, signal="HOLD", gate_approved=True,
                 )
+            self._last_snap = snap if self.use_pipeline else None
             snapshots.append(asdict(snap))
 
             # 2. Check TP/SL before calling strategy
@@ -794,7 +900,8 @@ class AlgoBacktestEngine:
 # ---------------------------------------------------------------------------
 
 class ManualBacktestEngine:
-    def __init__(self, initial_balance=10000.0, volume=0.01, pipeline_enabled=True):
+    def __init__(self, initial_balance=10000.0, volume=0.01, pipeline_enabled=True,
+                 timeframe: str = "1H"):
         self.initial_balance = initial_balance
         self.volume = volume
         self.balance = initial_balance
@@ -807,7 +914,7 @@ class ManualBacktestEngine:
         self.current_bar_idx: int = -1
         self.ticket_counter = 1
         self.pipeline_enabled = pipeline_enabled
-        self.pipeline = TrustLedgerPipeline()
+        self.pipeline = TrustLedgerPipeline(timeframe=timeframe)
 
     def load_bars(self, bars: List[Bar]) -> int:
         self.bars = bars
@@ -926,6 +1033,11 @@ class ManualBacktestEngine:
         snap = self.snapshots[-1] if self.snapshots else {}
         if self.pipeline_enabled and not snap.get("gate_approved", True):
             return {"status": "rejected", "message": f"Gate blocked: {snap.get('gate_reason', '')}"}
+        size_scale = float(snap.get("size_scale", 1.0)) if self.pipeline_enabled else 1.0
+        if self.pipeline_enabled and size_scale <= 0.0:
+            return {"status": "rejected", "message": "Gate blocked: zero size scale.", "size_scale": size_scale}
+        if size_scale != 1.0:
+            vol = max(0.01, round(vol * size_scale, 2))
 
         pv = _pip_value(bar.symbol)
         tp_price = None
@@ -960,6 +1072,7 @@ class ManualBacktestEngine:
             "tp_price": tp_price,
             "sl_price": sl_price,
             "volume": vol,
+            "size_scale": size_scale,
         }
 
     def update_tp_sl(self, ticket: int, tp_price: Optional[float], sl_price: Optional[float]) -> Dict:
@@ -1053,7 +1166,8 @@ def compute_buy_hold_equity(bars: List[Bar], initial_balance: float = 10000.0) -
     ]
 
 
-def compare_strategies(bars: List[Bar], initial_balance=10000.0, volume=0.01) -> Dict:
+def compare_strategies(bars: List[Bar], initial_balance=10000.0, volume=0.01,
+                       timeframe: str = "1H") -> Dict:
     """
     Run pipeline-enabled and pipeline-disabled AlgoBacktestEngine (SMA crossover),
     plus a Buy-and-Hold benchmark, and return a full comparison.
@@ -1061,7 +1175,8 @@ def compare_strategies(bars: List[Bar], initial_balance=10000.0, volume=0.01) ->
     if not bars:
         return {"error": "No bars provided"}
 
-    algo_tl = AlgoBacktestEngine(initial_balance=initial_balance, use_pipeline=True)
+    algo_tl = AlgoBacktestEngine(initial_balance=initial_balance, use_pipeline=True,
+                                 timeframe=timeframe)
     result_tl = algo_tl.run(bars, strategy=SMAStrategy(volume=volume))
 
     algo_std = AlgoBacktestEngine(initial_balance=initial_balance, use_pipeline=False)

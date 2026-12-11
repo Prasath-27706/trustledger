@@ -54,6 +54,58 @@ def step_chain(chain, bars, spread=0.0001, start=0, end=None):
 
 
 # ---------------------------------------------------------------------------
+# Fusion / radius / calibration wiring
+# ---------------------------------------------------------------------------
+def test_calibration_audit_tracks_pcrc_coverage():
+    """The guardian's Brier input is the calibration of the probability the chain
+    actually emits (the interval's 0.95 coverage), not of m_t -- which is a
+    distance from the safety origin, not a win probability."""
+    chain = make_chain()
+    chain._covered_history = [True] * 20
+    chain._coverage_brier_sum = 20 * (0.95 - 1.0) ** 2
+    assert chain._coverage_brier() == pytest.approx(0.0025)
+
+    chain._covered_history = [True] * 10 + [False] * 10
+    chain._coverage_brier_sum = 10 * (0.95 - 1.0) ** 2 + 10 * (0.95 - 0.0) ** 2
+    assert chain._coverage_brier() == pytest.approx(
+        (10 * 0.0025 + 10 * 0.9025) / 20)
+
+    # Not enough settled forecasts yet -> no audit, no penalty.
+    chain._covered_history = [True] * 9
+    assert chain._coverage_brier() is None
+
+
+def test_calibration_audit_reaches_the_guardian():
+    """Once forecasts settle, the audit is a live number in the snapshot and in
+    the guardian's metrics (it must not stay permanently None)."""
+    chain = make_chain()
+    snap = step_chain(chain, make_bars(40))
+    assert chain._coverage_brier() is not None
+    assert snap["brier_score"] is not None
+    assert snap["brier_score"] >= 0.0
+
+
+def test_regime_entropy_is_measured_not_constant():
+    """The R-EECR discount must be conditioned on a measured regime entropy:
+    a one-regime tape is certain, a mixed tape is not."""
+    chain = make_chain()
+    bars = make_bars(60)
+    step_chain(chain, bars)
+    calm = chain._regime_entropy()
+    assert calm is not None
+
+    # Mix regimes directly to prove the measure responds to the label mix.
+    chain._regime_history = ([Regime.TRENDING, Regime.RANGING,
+                              Regime.HIGH_VOLATILITY] * 7)[:20]
+    mixed = chain._regime_entropy()
+    assert mixed > calm
+    assert mixed > 0.99  # 20 labels can't split perfectly evenly across 3 states
+
+    chain._regime_history = [Regime.TRENDING] * 20
+    assert chain._regime_entropy() == pytest.approx(0.0, abs=1e-12)
+
+
+# ---------------------------------------------------------------------------
 # Determinism
 # ---------------------------------------------------------------------------
 def test_chain_is_deterministic():
@@ -103,12 +155,12 @@ def test_tail_rebuild_matches_full_rebuild():
     # jump_to rebuilds only the tail of the prefix (the chain is causal and the
     # P-CRC retains only its last SETTLE_WINDOW records), so a tail rebuild with
     # the right cumulative_base must equal a full-prefix rebuild snapshot.
-    from engine.mechanism_pipeline import SETTLE_WINDOW
+    from engine.mechanism_pipeline import REBUILD_TAIL_BARS, SETTLE_WINDOW
     bars = make_bars(5 * SETTLE_WINDOW)
     full = make_chain()
     full_snap = full.rebuild(bars, spread=0.0001)
     tail = make_chain()
-    tail_bars = bars[-SETTLE_WINDOW - 1:]
+    tail_bars = bars[-REBUILD_TAIL_BARS:]
     tail_snap = tail.rebuild(
         tail_bars,
         spread=0.0001,
@@ -123,6 +175,39 @@ def test_tail_rebuild_matches_full_rebuild():
 # ---------------------------------------------------------------------------
 # Scenario injection -> refusal paths
 # ---------------------------------------------------------------------------
+def test_chain_radius_ceiling_is_a_shock_threshold_not_a_selection_cut():
+    """The chain's only hard refusal must be calibrated as a dislocation guard.
+
+    E9: the guardian's generic 0.02 ceiling sits below the 2012-16 median interval
+    width (0.0237) and above the 2017-26 median (0.006), so it refused 85% of one
+    era and ~0% of another while the refused bars were the better trades. The
+    chain therefore overrides it with CHAIN_MAX_CONFORMAL_RADIUS, which must both
+    (a) be wider than every normal interval observed and (b) still refuse a true
+    dislocation.
+    """
+    from engine.mechanism_pipeline import CHAIN_MAX_CONFORMAL_RADIUS
+    from layer2_validation.guardian import MarketFeedHealth, MetaCognitiveGuardian
+
+    chain = make_chain()
+    assert chain.guardian.max_conformal_radius == pytest.approx(CHAIN_MAX_CONFORMAL_RADIUS)
+    assert CHAIN_MAX_CONFORMAL_RADIUS > 0.0322, "must clear the widest normal interval"
+
+    # A normal 2%-of-price interval (the old ceiling) must not refuse...
+    g = MetaCognitiveGuardian(max_conformal_radius=CHAIN_MAX_CONFORMAL_RADIUS)
+    feed = MarketFeedHealth(latency_ms=20.0, bid_ask_spread=0.2, normal_spread_baseline=0.2)
+    normal = g.inspect_decision(strategy_id="t", feed_health=feed, conformal_radius=0.02,
+                                regime=Regime.TRENDING, regime_entropy=0.2)
+    assert normal.approved and normal.refusal_reason is None
+    # ...while a dislocation still refuses.
+    shock = g.inspect_decision(strategy_id="t", feed_health=feed, conformal_radius=0.07,
+                               regime=Regime.TRENDING, regime_entropy=0.2)
+    assert shock.refusal_reason == "CONFORMAL_RADIUS_EXCEEDED"
+
+    # And a quiet chain run must not report the radius rule.
+    snap = step_chain(chain, make_bars(120))
+    assert snap["refusal_reason"] != "CONFORMAL_RADIUS_EXCEEDED"
+
+
 def test_evidence_conflict_spikes_k_and_refusal_mass():
     chain = make_chain()
     bars = make_bars(60)

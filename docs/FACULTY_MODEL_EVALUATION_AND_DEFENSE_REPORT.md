@@ -3,9 +3,9 @@
 
 ---
 
-**Project Title:** System and Method for Calibration-Driven Risk Budget Allocation Across Independently-Governed Trading Accounts Under Externally Imposed Compliance Constraints
+**Project Title:** Evidential Deep Learning for Risk Calibration and Execution Safety in Financial Systems
 
-**Student Name:** Prasath (DP) | **Registration Number:** 22MID0072
+**Student Name:** Dhivya Prasath K | **Registration Number:** 22MID0072
 
 **Degree Program:** M.Tech (Integrated) Computer Science & Engineering (Data Science)
 
@@ -489,6 +489,6 @@ The empirical findings and engineering implementations presented in this report 
 
 ---
 
-**Report Certified By:** Prasath (DP) — 22MID0072
+**Report Certified By:** Dhivya Prasath K — 22MID0072
 
 **School of Computer Science and Engineering (SCOPE), VIT Vellore**

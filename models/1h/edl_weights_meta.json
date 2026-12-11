@@ -1,37 +1,223 @@
 {
-  "input_dim": 4,
-  "hidden_dim": 64,
-  "num_classes": 3,
-  "timeframe": "1H",
-  "prediction_horizon": 10,
-  "label_definition": "forward-looking horizon-normalized: TRENDING=efficiency>0.5, RANGING=efficiency<=0.5, HIGH_VOL=norm_ratio>1.25 or train q75 where norm_ratio=future_range/(sqrt(H)*ATR), hygiene_mask(atr>=1e-5)",
-  "training_samples": 71956,
-  "val_samples": 17989,
-  "holdout_samples": 9994,
-  "best_val_acc": 0.6344988604146978,
-  "holdout_acc": 0.6394836902141284,
-  "vol_75th": 0.0013104339595884085,
-  "norm_ratio_75th": 0.0009193556034006178,
-  "hygiene_kept": 99942,
-  "hygiene_removed": 0,
+  "num_classes": 2,
+  "input_dim": 19,
   "feature_names": [
-    "ATR/close",
-    "ADX",
-    "RealVol",
-    "LogReturn"
+    "atr_z240",
+    "rv_z240",
+    "rv6_120",
+    "atr6_48",
+    "park14_48",
+    "adx14_scaled",
+    "eff10",
+    "eff24",
+    "ret3_rv",
+    "ret6_rv",
+    "range_atr",
+    "dist_hi24",
+    "dist_lo24",
+    "z_ema24",
+    "body_ratio",
+    "vol_ratio",
+    "sin_hr",
+    "cos_hr",
+    "london_ny"
   ],
+  "architecture": "19->64(LN+SiLU)->64(LN+SiLU)->2",
+  "clip_z": 6.0,
   "label_names": [
-    "TRENDING",
-    "RANGING",
-    "HIGH_VOLATILITY"
+    "NO_EXPANSION",
+    "VOL_EXPANSION"
   ],
-  "bars_per_candle": 60,
-  "wf_folds": 5,
-  "wf_holdout_pct": 0.1,
-  "wf_fold_accs": [
-    0.6344988604146978,
-    0.6273278114403247,
-    0.6205458891544833,
-    0.5849130023903497
+  "label_definition": "persistent expansion H=12: |close[t+H]-close[t]|/ATR14 > 1.2 & efficiency > 0.35",
+  "timeframe": "1H",
+  "dataset": "EURUSD 1H multi-tf corpus (2012-2025)",
+  "prediction_horizon": 12,
+  "samples_total": 101772,
+  "train_samples": 49220,
+  "val_samples": 8687,
+  "holdout_samples": 43865,
+  "holdout_cutoff": "2020-01-01",
+  "operating_threshold": 0.355,
+  "threshold_selection": "validation F1 subject to pred_pos_rate in [0.12, 0.26]",
+  "validation_best_acc": 0.6513,
+  "validation_mean_u": 0.3149,
+  "validation_protocol": "chronological <2020-01-01 (85/15 train/val), >=2020-01-01 untouched holdout",
+  "best_val_auc": 0.6349,
+  "best_epoch": 21,
+  "holdout_acc": 0.6517,
+  "holdout_bal_acc": 0.5615,
+  "holdout_roc_auc": 0.6328,
+  "holdout_recall_pos": 0.3279,
+  "holdout_precision_pos": 0.4149,
+  "holdout_pred_pos_rate": 0.2426,
+  "holdout_pos_rate": 0.307,
+  "holdout_mean_u": 0.3152,
+  "holdout_u_err_auc": 0.6704,
+  "history": [
+    {
+      "ep": 1,
+      "val_auc": 0.5973,
+      "val_u": 0.3441
+    },
+    {
+      "ep": 2,
+      "val_auc": 0.6088,
+      "val_u": 0.2571
+    },
+    {
+      "ep": 3,
+      "val_auc": 0.6167,
+      "val_u": 0.2114
+    },
+    {
+      "ep": 4,
+      "val_auc": 0.6225,
+      "val_u": 0.1867
+    },
+    {
+      "ep": 5,
+      "val_auc": 0.6254,
+      "val_u": 0.1734
+    },
+    {
+      "ep": 6,
+      "val_auc": 0.6288,
+      "val_u": 0.1679
+    },
+    {
+      "ep": 7,
+      "val_auc": 0.629,
+      "val_u": 0.1654
+    },
+    {
+      "ep": 8,
+      "val_auc": 0.6323,
+      "val_u": 0.1693
+    },
+    {
+      "ep": 9,
+      "val_auc": 0.6314,
+      "val_u": 0.1829
+    },
+    {
+      "ep": 10,
+      "val_auc": 0.6322,
+      "val_u": 0.2119
+    },
+    {
+      "ep": 11,
+      "val_auc": 0.6324,
+      "val_u": 0.2274
+    },
+    {
+      "ep": 12,
+      "val_auc": 0.6333,
+      "val_u": 0.2383
+    },
+    {
+      "ep": 13,
+      "val_auc": 0.6334,
+      "val_u": 0.2561
+    },
+    {
+      "ep": 14,
+      "val_auc": 0.6326,
+      "val_u": 0.272
+    },
+    {
+      "ep": 15,
+      "val_auc": 0.6334,
+      "val_u": 0.2774
+    },
+    {
+      "ep": 16,
+      "val_auc": 0.6318,
+      "val_u": 0.2997
+    },
+    {
+      "ep": 17,
+      "val_auc": 0.6332,
+      "val_u": 0.3133
+    },
+    {
+      "ep": 18,
+      "val_auc": 0.6334,
+      "val_u": 0.3122
+    },
+    {
+      "ep": 19,
+      "val_auc": 0.6336,
+      "val_u": 0.3239
+    },
+    {
+      "ep": 20,
+      "val_auc": 0.6327,
+      "val_u": 0.32
+    },
+    {
+      "ep": 21,
+      "val_auc": 0.6349,
+      "val_u": 0.3149
+    },
+    {
+      "ep": 22,
+      "val_auc": 0.6323,
+      "val_u": 0.3168
+    },
+    {
+      "ep": 23,
+      "val_auc": 0.6326,
+      "val_u": 0.3103
+    },
+    {
+      "ep": 24,
+      "val_auc": 0.6342,
+      "val_u": 0.3117
+    },
+    {
+      "ep": 25,
+      "val_auc": 0.6335,
+      "val_u": 0.3149
+    },
+    {
+      "ep": 26,
+      "val_auc": 0.6335,
+      "val_u": 0.3184
+    },
+    {
+      "ep": 27,
+      "val_auc": 0.6321,
+      "val_u": 0.3162
+    },
+    {
+      "ep": 28,
+      "val_auc": 0.6335,
+      "val_u": 0.3162
+    },
+    {
+      "ep": 29,
+      "val_auc": 0.6333,
+      "val_u": 0.3149
+    },
+    {
+      "ep": 30,
+      "val_auc": 0.6344,
+      "val_u": 0.3161
+    },
+    {
+      "ep": 31,
+      "val_auc": 0.6337,
+      "val_u": 0.3138
+    },
+    {
+      "ep": 32,
+      "val_auc": 0.633,
+      "val_u": 0.3161
+    },
+    {
+      "ep": 33,
+      "val_auc": 0.6325,
+      "val_u": 0.3146
+    }
   ]
 }

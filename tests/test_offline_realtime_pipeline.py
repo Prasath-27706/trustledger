@@ -4,12 +4,20 @@ Uses a fake in-process bridge so the loop is fully exercised without a live Wine
 while still driving real historical bars through EDL -> P-CRC -> Guardian -> ExecutionGate.
 """
 import os
+from pathlib import Path
 
 import pytest
 
 from layer0_execution.realtime_pipeline import RealtimeExecutionPipeline
 
-DATA_CSV = "/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/EURUSD_1h.csv"
+DATA_CSV = str(
+    Path(
+        os.environ.get(
+            "TRUSTLEDGER_EURUSD_CSV",
+            str(Path(__file__).resolve().parent.parent / "data" / "EURUSD_1h.csv"),
+        )
+    )
+)
 
 
 def _load_bars():

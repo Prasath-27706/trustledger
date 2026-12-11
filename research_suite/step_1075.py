@@ -9,6 +9,7 @@ Eliminates all intra-bar lookahead bias:
 
 import os
 import sys
+import json
 import math
 import numpy as np
 import pandas as pd
@@ -38,6 +39,10 @@ class XAUUSDDirichletModel:
         self.W2, self.b2 = w["W2"], w["b2"].flatten()
         self.W3, self.b3 = w["W3"], w["b3"].flatten()
         self.mu, self.sigma = n["mu"], n["sigma"]
+        meta_path = model_dir / "edl_weights_meta.json"
+        self.K = int(json.loads(meta_path.read_text())["num_classes"]) if meta_path.exists() else 3
+        if self.W3.shape[1] != self.K:
+            raise ValueError(f"metadata K={self.K} but W3 has {self.W3.shape[1]} outputs")
 
     def predict(self, feat_4d: np.ndarray) -> dict:
         x_norm = (feat_4d.flatten() - self.mu) / self.sigma
@@ -46,8 +51,12 @@ class XAUUSDDirichletModel:
         e = softplus(h2 @ self.W3 + self.b3)
         alpha = e + 1.0
         S = float(np.sum(alpha))
-        u = float(3.0 / S)
+        u = float(self.K / S)
         beliefs = (e / S).flatten()
+        if self.K == 2:
+            vol = float(beliefs[1])
+            return {"u": u, "vol_expansion_prob": vol, "trending_prob": 0.0,
+                    "ranging_prob": float(beliefs[0]), "S": S}
         return {
             "u": u,
             "vol_expansion_prob": float(beliefs[2]),

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 /*
- * Layer 0 — eBPF (Extended Berkeley Packet Filter) In-Kernel Execution Refusal Gate
- * High-Frequency Trading (HFT) Line-Rate Network Packet Dropper.
+ * Layer 0 — eBPF Execution Refusal Gate Policy Sketch (Unattached Interface)
  *
- * Attaches directly to the Network Interface (XDP / TC hook) or socket layer.
- * Inspects outbound trade packets destined for broker/gateway ports (e.g. 8001 / 9800).
- * If feed latency > 100ms, epistemic uncertainty u > 0.50, or emergency killswitch is set,
- * physically invalidates and drops the packet directly inside the network driver in nanoseconds.
+ * NOTE: This file defines the standalone `evaluate_risk_policy` helper only;
+ * it has no `SEC("xdp")` / `SEC("tc")` entrypoint, BPF maps, or kernel loader
+ * attached in the runtime system. Production order refusal executes in user
+ * space (`GateGuard` -> `ExecutionGate`), and `EBPFExecutionGate` runs a
+ * pure-Python policy emulator (`XDP_PASS` / `XDP_DROP` decision labels).
  */
 
 #ifndef __KERNEL__

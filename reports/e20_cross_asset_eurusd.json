@@ -1,0 +1,2209 @@
+{
+  "protocol": {
+    "spread": 0.00012,
+    "point_value_010_lots": 10000.0,
+    "oos_cutoff": "2020-01-01",
+    "seed": 20261204
+  },
+  "studies": {
+    "eurusd_1h_pivot_fx": {
+      "name": "EURUSD_1H_PivotFX",
+      "timeframe": "1H",
+      "bars": 102024,
+      "start": "2012-01-02 00:00:00",
+      "end": "2025-12-30 23:00:00",
+      "entries_captured": 7213,
+      "random_error": 0.3842,
+      "random_auec": 2.5,
+      "oracle_aurc": 0.0954,
+      "oracle_auec": 20.42,
+      "aurc_summary": {
+        "refusal_mass": {
+          "aurc": 0.3632,
+          "norm_aurc": 0.9273,
+          "auec": 3.75
+        },
+        "vol_expansion": {
+          "aurc": 0.398,
+          "norm_aurc": 1.048,
+          "auec": 1.21
+        },
+        "conformal_q": {
+          "aurc": 0.3937,
+          "norm_aurc": 1.0331,
+          "auec": 1.21
+        },
+        "epistemic_u": {
+          "aurc": 0.3705,
+          "norm_aurc": 0.9526,
+          "auec": 3.18
+        },
+        "m_t": {
+          "aurc": 0.3542,
+          "norm_aurc": 0.8964,
+          "auec": 3.76
+        },
+        "isotonic": {
+          "aurc": 0.3683,
+          "norm_aurc": 0.9452,
+          "auec": 3.34
+        },
+        "meta_risk": {
+          "aurc": 0.277,
+          "norm_aurc": 0.6289,
+          "auec": 8.9
+        }
+      },
+      "chain_coverage": {
+        "covered": 97198,
+        "settled": 102023,
+        "rate": 0.9527
+      },
+      "chain_refusals_all_bars": 37495,
+      "refusal_reasons_all_bars": {
+        "CONFORMAL_RADIUS_EXCEEDED": 1,
+        "PREDICTIVE_RISK_EXCEEDED": 37494
+      },
+      "full_arms": {
+        "baseline": {
+          "n": 7213,
+          "net": 18051.02,
+          "pf": 1.313,
+          "win_rate": 61.58,
+          "max_dd_dollars": 409.04,
+          "max_dd_pct": 2.46,
+          "sharpe": 1.83,
+          "calmar": 44.13
+        },
+        "gate_only": {
+          "n": 7213,
+          "net": 24117.31,
+          "pf": 1.581,
+          "win_rate": 50.58,
+          "max_dd_dollars": 322.94,
+          "max_dd_pct": 1.86,
+          "sharpe": 2.69,
+          "calmar": 74.68
+        },
+        "sizing_only": {
+          "n": 7213,
+          "net": 33543.25,
+          "pf": 1.661,
+          "win_rate": 61.58,
+          "max_dd_dollars": 354.08,
+          "max_dd_pct": 1.86,
+          "sharpe": 3.03,
+          "calmar": 94.73
+        },
+        "conf_only": {
+          "n": 7213,
+          "net": 17372.49,
+          "pf": 1.299,
+          "win_rate": 61.58,
+          "max_dd_dollars": 401.82,
+          "max_dd_pct": 2.43,
+          "sharpe": 1.77,
+          "calmar": 43.23
+        },
+        "gate_plus_sizing": {
+          "n": 7213,
+          "net": 36576.39,
+          "pf": 1.857,
+          "win_rate": 50.58,
+          "max_dd_dollars": 320.43,
+          "max_dd_pct": 1.86,
+          "sharpe": 3.38,
+          "calmar": 114.15
+        },
+        "isotonic_ladder": {
+          "n": 7213,
+          "net": 20434.87,
+          "pf": 1.362,
+          "win_rate": 61.58,
+          "max_dd_dollars": 449.62,
+          "max_dd_pct": 2.41,
+          "sharpe": 1.91,
+          "calmar": 45.45
+        },
+        "gate_plus_isotonic": {
+          "n": 7213,
+          "net": 25707.49,
+          "pf": 1.614,
+          "win_rate": 50.58,
+          "max_dd_dollars": 388.66,
+          "max_dd_pct": 1.86,
+          "sharpe": 2.6,
+          "calmar": 66.14
+        },
+        "min_isotonic_conf": {
+          "n": 7213,
+          "net": 17030.05,
+          "pf": 1.355,
+          "win_rate": 61.58,
+          "max_dd_dollars": 352.88,
+          "max_dd_pct": 2.26,
+          "sharpe": 1.95,
+          "calmar": 48.26
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": 24117.31,
+            "observed_pf": 1.581,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 13936.41,
+                "p05": 12641.41,
+                "p95": 15308.31
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 13903.15,
+                "p05": 12598.1,
+                "p95": 15227.47
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": 33543.25,
+            "observed_pf": 1.661,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 17664.39,
+                "p05": 16558.41,
+                "p95": 18850.97
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 17617.78,
+                "p05": 16441.35,
+                "p95": 18794.59
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": 17372.49,
+            "observed_pf": 1.299,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 18371.67,
+                "p05": 17992.83,
+                "p95": 18727.62
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 18380.87,
+                "p05": 18022.86,
+                "p95": 18714.38
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": 36576.39,
+            "observed_pf": 1.857,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 15607.08,
+                "p05": 14003.92,
+                "p95": 17368.42
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 15543.85,
+                "p05": 13869.58,
+                "p95": 17267.47
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": 20434.87,
+            "observed_pf": 1.362,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 17447.52,
+                "p05": 16260.99,
+                "p95": 18646.84
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 17415.84,
+                "p05": 16273.38,
+                "p95": 18552.63
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": 25707.49,
+            "observed_pf": 1.614,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 13783.55,
+                "p05": 12183.24,
+                "p95": 15493.8
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 13755.36,
+                "p05": 12189.89,
+                "p95": 15522.73
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": 17030.05,
+            "observed_pf": 1.355,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 15042.44,
+                "p05": 14295.9,
+                "p95": 15779.8
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 15018.26,
+                "p05": 14309.66,
+                "p95": 15714.38
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          }
+        },
+        "refused_entries": 1648
+      },
+      "oos_2020_arms": {
+        "baseline": {
+          "n": 3089,
+          "net": 3854.36,
+          "pf": 1.158,
+          "win_rate": 59.83,
+          "max_dd_dollars": 409.04,
+          "max_dd_pct": 3.49,
+          "sharpe": 0.98,
+          "calmar": 9.42
+        },
+        "gate_only": {
+          "n": 3089,
+          "net": 7965.57,
+          "pf": 1.509,
+          "win_rate": 46.23,
+          "max_dd_dollars": 322.94,
+          "max_dd_pct": 2.32,
+          "sharpe": 2.32,
+          "calmar": 24.67
+        },
+        "sizing_only": {
+          "n": 3089,
+          "net": 10667.01,
+          "pf": 1.511,
+          "win_rate": 59.83,
+          "max_dd_dollars": 354.08,
+          "max_dd_pct": 2.35,
+          "sharpe": 2.46,
+          "calmar": 30.13
+        },
+        "conf_only": {
+          "n": 3089,
+          "net": 3477.01,
+          "pf": 1.141,
+          "win_rate": 59.83,
+          "max_dd_dollars": 401.82,
+          "max_dd_pct": 3.29,
+          "sharpe": 0.9,
+          "calmar": 8.65
+        },
+        "gate_plus_sizing": {
+          "n": 3089,
+          "net": 12722.61,
+          "pf": 1.772,
+          "win_rate": 46.23,
+          "max_dd_dollars": 318.36,
+          "max_dd_pct": 2.05,
+          "sharpe": 3.02,
+          "calmar": 39.96
+        },
+        "isotonic_ladder": {
+          "n": 3089,
+          "net": 4314.58,
+          "pf": 1.189,
+          "win_rate": 59.83,
+          "max_dd_dollars": 449.62,
+          "max_dd_pct": 3.57,
+          "sharpe": 1.07,
+          "calmar": 9.6
+        },
+        "gate_plus_isotonic": {
+          "n": 3089,
+          "net": 8032.74,
+          "pf": 1.539,
+          "win_rate": 46.23,
+          "max_dd_dollars": 388.66,
+          "max_dd_pct": 2.74,
+          "sharpe": 2.25,
+          "calmar": 20.67
+        },
+        "min_isotonic_conf": {
+          "n": 3089,
+          "net": 3584.89,
+          "pf": 1.179,
+          "win_rate": 59.83,
+          "max_dd_dollars": 367.76,
+          "max_dd_pct": 3.35,
+          "sharpe": 1.07,
+          "calmar": 9.75
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": 7965.57,
+            "observed_pf": 1.509,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2704.99,
+                "p05": 1903.68,
+                "p95": 3550.31
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2765.78,
+                "p05": 1874.25,
+                "p95": 3619.12
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": 10667.01,
+            "observed_pf": 1.511,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3695.36,
+                "p05": 2962.12,
+                "p95": 4448.33
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3709.1,
+                "p05": 3032.18,
+                "p95": 4516.43
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": 3477.01,
+            "observed_pf": 1.141,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 3919.56,
+                "p05": 3711.11,
+                "p95": 4121.54
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 3924.99,
+                "p05": 3719.8,
+                "p95": 4134.27
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 1.0,
+                "pf_p": 0.9975
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.9975,
+                "pf_p": 0.995
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": 12722.61,
+            "observed_pf": 1.772,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3120.68,
+                "p05": 2088.83,
+                "p95": 4223.83
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3164.81,
+                "p05": 2103.18,
+                "p95": 4354.48
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": 4314.58,
+            "observed_pf": 1.189,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0175,
+              "pf_p": 0.0475,
+              "net": {
+                "mean": 3552.6,
+                "p05": 2896.45,
+                "p95": 4200.55
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.03,
+              "pf_p": 0.0475,
+              "net": {
+                "mean": 3556.29,
+                "p05": 2943.38,
+                "p95": 4179.83
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.035,
+                "pf_p": 0.0525
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0175,
+                "pf_p": 0.03
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": 8032.74,
+            "observed_pf": 1.539,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2538.11,
+                "p05": 1693.36,
+                "p95": 3450.04
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2591.89,
+                "p05": 1654.4,
+                "p95": 3550.18
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": 3584.89,
+            "observed_pf": 1.179,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.065,
+              "pf_p": 0.0725,
+              "net": {
+                "mean": 3164.6,
+                "p05": 2753.03,
+                "p95": 3613.96
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0375,
+              "pf_p": 0.0525,
+              "net": {
+                "mean": 3159.91,
+                "p05": 2727.18,
+                "p95": 3564.47
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0625,
+                "pf_p": 0.07
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.06,
+                "pf_p": 0.0675
+              }
+            }
+          }
+        },
+        "refused_entries": 896
+      }
+    },
+    "eurusd_1h_top_bottom_ea": {
+      "name": "EURUSD_1H_TopBottomEA",
+      "timeframe": "1H",
+      "bars": 102024,
+      "start": "2012-01-02 00:00:00",
+      "end": "2025-12-30 23:00:00",
+      "entries_captured": 456,
+      "random_error": 0.261,
+      "random_auec": 0.09,
+      "oracle_aurc": 0.0442,
+      "oracle_auec": 23.94,
+      "aurc_summary": {
+        "refusal_mass": {
+          "aurc": 0.2887,
+          "norm_aurc": 1.1279,
+          "auec": -2.96
+        },
+        "vol_expansion": {
+          "aurc": 0.2807,
+          "norm_aurc": 1.091,
+          "auec": -2.08
+        },
+        "conformal_q": {
+          "aurc": 0.3217,
+          "norm_aurc": 1.2803,
+          "auec": -6.59
+        },
+        "epistemic_u": {
+          "aurc": 0.2386,
+          "norm_aurc": 0.8969,
+          "auec": 2.55
+        },
+        "m_t": {
+          "aurc": 0.2518,
+          "norm_aurc": 0.9578,
+          "auec": 1.1
+        },
+        "isotonic": {
+          "aurc": 0.2845,
+          "norm_aurc": 1.1088,
+          "auec": -2.5
+        },
+        "meta_risk": {
+          "aurc": 0.2746,
+          "norm_aurc": 1.0628,
+          "auec": -1.4
+        }
+      },
+      "chain_coverage": {
+        "covered": 97198,
+        "settled": 102023,
+        "rate": 0.9527
+      },
+      "chain_refusals_all_bars": 782,
+      "refusal_reasons_all_bars": {
+        "CONFORMAL_RADIUS_EXCEEDED": 1,
+        "PREDICTIVE_RISK_EXCEEDED": 781
+      },
+      "full_arms": {
+        "baseline": {
+          "n": 456,
+          "net": 42.8,
+          "pf": 1.004,
+          "win_rate": 73.9,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.03,
+          "calmar": 0.05
+        },
+        "gate_only": {
+          "n": 456,
+          "net": 14.0,
+          "pf": 1.001,
+          "win_rate": 73.68,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.01,
+          "calmar": 0.02
+        },
+        "sizing_only": {
+          "n": 456,
+          "net": 42.8,
+          "pf": 1.004,
+          "win_rate": 73.9,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.03,
+          "calmar": 0.05
+        },
+        "conf_only": {
+          "n": 456,
+          "net": 25.56,
+          "pf": 1.003,
+          "win_rate": 73.9,
+          "max_dd_dollars": 848.79,
+          "max_dd_pct": 7.93,
+          "sharpe": 0.02,
+          "calmar": 0.03
+        },
+        "gate_plus_sizing": {
+          "n": 456,
+          "net": 28.4,
+          "pf": 1.003,
+          "win_rate": 73.68,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.02,
+          "calmar": 0.03
+        },
+        "isotonic_ladder": {
+          "n": 456,
+          "net": 42.8,
+          "pf": 1.004,
+          "win_rate": 73.9,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.03,
+          "calmar": 0.05
+        },
+        "gate_plus_isotonic": {
+          "n": 456,
+          "net": 14.0,
+          "pf": 1.001,
+          "win_rate": 73.68,
+          "max_dd_dollars": 882.0,
+          "max_dd_pct": 8.19,
+          "sharpe": 0.01,
+          "calmar": 0.02
+        },
+        "min_isotonic_conf": {
+          "n": 456,
+          "net": 12.84,
+          "pf": 1.001,
+          "win_rate": 73.9,
+          "max_dd_dollars": 809.72,
+          "max_dd_pct": 7.59,
+          "sharpe": 0.01,
+          "calmar": 0.02
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": 14.0,
+            "observed_pf": 1.001,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.9675,
+              "pf_p": 0.99,
+              "net": {
+                "mean": 42.32,
+                "p05": 14.0,
+                "p95": 124.0
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.845,
+              "pf_p": 0.8575,
+              "net": {
+                "mean": 40.64,
+                "p05": -14.8,
+                "p95": 124.0
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.8275,
+                "pf_p": 0.855
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.85,
+                "pf_p": 0.8625
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": 42.8,
+            "observed_pf": 1.004,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.4775,
+              "pf_p": 0.5725,
+              "net": {
+                "mean": 44.86,
+                "p05": -12.2,
+                "p95": 97.8
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.625,
+              "pf_p": 0.6675,
+              "net": {
+                "mean": 44.33,
+                "p05": -26.6,
+                "p95": 112.2
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.57,
+                "pf_p": 0.585
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.6425,
+                "pf_p": 0.6675
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": 25.56,
+            "observed_pf": 1.003,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.5325,
+              "pf_p": 0.5325,
+              "net": {
+                "mean": 41.77,
+                "p05": -150.61,
+                "p95": 266.58
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.595,
+              "pf_p": 0.595,
+              "net": {
+                "mean": 48.57,
+                "p05": -165.02,
+                "p95": 248.01
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.5625,
+                "pf_p": 0.5625
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.55,
+                "pf_p": 0.55
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": 28.4,
+            "observed_pf": 1.003,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.4875,
+              "pf_p": 0.6175,
+              "net": {
+                "mean": 44.62,
+                "p05": -26.6,
+                "p95": 138.4
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.65,
+              "pf_p": 0.6825,
+              "net": {
+                "mean": 43.25,
+                "p05": -41.0,
+                "p95": 138.4
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.5975,
+                "pf_p": 0.6375
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.6725,
+                "pf_p": 0.6875
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": 42.8,
+            "observed_pf": 1.004,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 42.8,
+                "p05": 42.8,
+                "p95": 42.8
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 42.8,
+                "p05": 42.8,
+                "p95": 42.8
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": 14.0,
+            "observed_pf": 1.001,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.9675,
+              "pf_p": 0.99,
+              "net": {
+                "mean": 42.32,
+                "p05": 14.0,
+                "p95": 124.0
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.845,
+              "pf_p": 0.8575,
+              "net": {
+                "mean": 40.64,
+                "p05": -14.8,
+                "p95": 124.0
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.8275,
+                "pf_p": 0.855
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.85,
+                "pf_p": 0.8625
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": 12.84,
+            "observed_pf": 1.001,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.6275,
+              "pf_p": 0.6275,
+              "net": {
+                "mean": 39.04,
+                "p05": -85.54,
+                "p95": 182.17
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.65,
+              "pf_p": 0.65,
+              "net": {
+                "mean": 41.75,
+                "p05": -100.25,
+                "p95": 175.09
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.6425,
+                "pf_p": 0.6425
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.6475,
+                "pf_p": 0.6475
+              }
+            }
+          }
+        },
+        "refused_entries": 1
+      },
+      "oos_2020_arms": {
+        "baseline": {
+          "n": 221,
+          "net": -345.2,
+          "pf": 0.93,
+          "win_rate": 72.4,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.5,
+          "calmar": -0.47
+        },
+        "gate_only": {
+          "n": 221,
+          "net": -374.0,
+          "pf": 0.924,
+          "win_rate": 71.95,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.54,
+          "calmar": -0.51
+        },
+        "sizing_only": {
+          "n": 221,
+          "net": -345.2,
+          "pf": 0.93,
+          "win_rate": 72.4,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.5,
+          "calmar": -0.47
+        },
+        "conf_only": {
+          "n": 221,
+          "net": -276.17,
+          "pf": 0.944,
+          "win_rate": 72.4,
+          "max_dd_dollars": 746.17,
+          "max_dd_pct": 7.25,
+          "sharpe": -0.4,
+          "calmar": -0.37
+        },
+        "gate_plus_sizing": {
+          "n": 221,
+          "net": -359.6,
+          "pf": 0.927,
+          "win_rate": 71.95,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.52,
+          "calmar": -0.49
+        },
+        "isotonic_ladder": {
+          "n": 221,
+          "net": -345.2,
+          "pf": 0.93,
+          "win_rate": 72.4,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.5,
+          "calmar": -0.47
+        },
+        "gate_plus_isotonic": {
+          "n": 221,
+          "net": -374.0,
+          "pf": 0.924,
+          "win_rate": 71.95,
+          "max_dd_dollars": 737.2,
+          "max_dd_pct": 7.21,
+          "sharpe": -0.54,
+          "calmar": -0.51
+        },
+        "min_isotonic_conf": {
+          "n": 221,
+          "net": -304.7,
+          "pf": 0.936,
+          "win_rate": 72.4,
+          "max_dd_dollars": 726.82,
+          "max_dd_pct": 7.08,
+          "sharpe": -0.46,
+          "calmar": -0.42
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": -374.0,
+            "observed_pf": 0.924,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.9925,
+              "pf_p": 0.6825,
+              "net": {
+                "mean": -340.45,
+                "p05": -374.0,
+                "p95": -264.0
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.895,
+              "pf_p": 0.765,
+              "net": {
+                "mean": -342.07,
+                "p05": -402.8,
+                "p95": -264.0
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.8675,
+                "pf_p": 0.75
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.8325,
+                "pf_p": 0.7075
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": -345.2,
+            "observed_pf": 0.93,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.54,
+              "pf_p": 0.72,
+              "net": {
+                "mean": -345.34,
+                "p05": -402.95,
+                "p95": -290.2
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.6075,
+              "pf_p": 0.6525,
+              "net": {
+                "mean": -348.61,
+                "p05": -440.8,
+                "p95": -275.8
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.6025,
+                "pf_p": 0.6275
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.655,
+                "pf_p": 0.745
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": -276.17,
+            "observed_pf": 0.944,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.245,
+              "pf_p": 0.245,
+              "net": {
+                "mean": -343.0,
+                "p05": -483.63,
+                "p95": -203.02
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.2025,
+              "pf_p": 0.2,
+              "net": {
+                "mean": -352.26,
+                "p05": -492.75,
+                "p95": -215.06
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.1825,
+                "pf_p": 0.1825
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.1675,
+                "pf_p": 0.1725
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": -359.6,
+            "observed_pf": 0.927,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.6525,
+              "pf_p": 0.7325,
+              "net": {
+                "mean": -342.96,
+                "p05": -417.35,
+                "p95": -249.6
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.6675,
+              "pf_p": 0.6925,
+              "net": {
+                "mean": -347.05,
+                "p05": -455.33,
+                "p95": -249.6
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.655,
+                "pf_p": 0.6775
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.6875,
+                "pf_p": 0.7325
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": -345.2,
+            "observed_pf": 0.93,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": -345.2,
+                "p05": -345.2,
+                "p95": -345.2
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": -345.2,
+                "p05": -345.2,
+                "p95": -345.2
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": -374.0,
+            "observed_pf": 0.924,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.9925,
+              "pf_p": 0.6825,
+              "net": {
+                "mean": -340.45,
+                "p05": -374.0,
+                "p95": -264.0
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.895,
+              "pf_p": 0.765,
+              "net": {
+                "mean": -342.07,
+                "p05": -402.8,
+                "p95": -264.0
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.8675,
+                "pf_p": 0.75
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.8325,
+                "pf_p": 0.7075
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": -304.7,
+            "observed_pf": 0.936,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.3175,
+              "pf_p": 0.3175,
+              "net": {
+                "mean": -326.46,
+                "p05": -415.96,
+                "p95": -230.59
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.2725,
+              "pf_p": 0.2725,
+              "net": {
+                "mean": -335.94,
+                "p05": -412.34,
+                "p95": -251.06
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.2675,
+                "pf_p": 0.27
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.2975,
+                "pf_p": 0.305
+              }
+            }
+          }
+        },
+        "refused_entries": 1
+      }
+    },
+    "eurusd_4h_pivot_fx": {
+      "name": "EURUSD_4H_PivotFX",
+      "timeframe": "4H",
+      "bars": 39904,
+      "start": "2003-05-04 19:00:00",
+      "end": "2025-12-30 20:00:00",
+      "entries_captured": 3302,
+      "random_error": 0.3719,
+      "random_auec": 8.32,
+      "oracle_aurc": 0.0894,
+      "oracle_auec": 50.84,
+      "aurc_summary": {
+        "refusal_mass": {
+          "aurc": 0.3628,
+          "norm_aurc": 0.9678,
+          "auec": 9.77
+        },
+        "vol_expansion": {
+          "aurc": 0.3945,
+          "norm_aurc": 1.0799,
+          "auec": 5.95
+        },
+        "conformal_q": {
+          "aurc": 0.3888,
+          "norm_aurc": 1.0597,
+          "auec": 4.87
+        },
+        "epistemic_u": {
+          "aurc": 0.3591,
+          "norm_aurc": 0.9547,
+          "auec": 9.55
+        },
+        "m_t": {
+          "aurc": 0.371,
+          "norm_aurc": 0.9968,
+          "auec": 6.39
+        },
+        "isotonic": {
+          "aurc": 0.3563,
+          "norm_aurc": 0.9446,
+          "auec": 9.11
+        },
+        "meta_risk": {
+          "aurc": 0.2604,
+          "norm_aurc": 0.6053,
+          "auec": 22.04
+        }
+      },
+      "chain_coverage": {
+        "covered": 37939,
+        "settled": 39903,
+        "rate": 0.9508
+      },
+      "chain_refusals_all_bars": 11696,
+      "refusal_reasons_all_bars": {
+        "CONFORMAL_RADIUS_EXCEEDED": 1,
+        "PREDICTIVE_RISK_EXCEEDED": 11695
+      },
+      "full_arms": {
+        "baseline": {
+          "n": 3302,
+          "net": 27481.7,
+          "pf": 1.449,
+          "win_rate": 62.81,
+          "max_dd_dollars": 767.94,
+          "max_dd_pct": 4.14,
+          "sharpe": 2.52,
+          "calmar": 35.79
+        },
+        "gate_only": {
+          "n": 3302,
+          "net": 33269.25,
+          "pf": 1.713,
+          "win_rate": 54.63,
+          "max_dd_dollars": 563.83,
+          "max_dd_pct": 3.94,
+          "sharpe": 3.31,
+          "calmar": 59.01
+        },
+        "sizing_only": {
+          "n": 3302,
+          "net": 42659.83,
+          "pf": 1.789,
+          "win_rate": 62.81,
+          "max_dd_dollars": 713.31,
+          "max_dd_pct": 3.94,
+          "sharpe": 3.57,
+          "calmar": 59.81
+        },
+        "conf_only": {
+          "n": 3302,
+          "net": 26112.24,
+          "pf": 1.424,
+          "win_rate": 62.81,
+          "max_dd_dollars": 689.71,
+          "max_dd_pct": 3.92,
+          "sharpe": 2.43,
+          "calmar": 37.86
+        },
+        "gate_plus_sizing": {
+          "n": 3302,
+          "net": 45553.6,
+          "pf": 1.974,
+          "win_rate": 54.63,
+          "max_dd_dollars": 628.12,
+          "max_dd_pct": 3.94,
+          "sharpe": 3.88,
+          "calmar": 72.52
+        },
+        "isotonic_ladder": {
+          "n": 3302,
+          "net": 29518.59,
+          "pf": 1.495,
+          "win_rate": 62.81,
+          "max_dd_dollars": 978.1,
+          "max_dd_pct": 4.48,
+          "sharpe": 2.53,
+          "calmar": 30.18
+        },
+        "gate_plus_isotonic": {
+          "n": 3302,
+          "net": 33829.56,
+          "pf": 1.714,
+          "win_rate": 54.63,
+          "max_dd_dollars": 979.55,
+          "max_dd_pct": 3.94,
+          "sharpe": 3.08,
+          "calmar": 34.54
+        },
+        "min_isotonic_conf": {
+          "n": 3302,
+          "net": 23880.28,
+          "pf": 1.462,
+          "win_rate": 62.81,
+          "max_dd_dollars": 666.9,
+          "max_dd_pct": 3.86,
+          "sharpe": 2.52,
+          "calmar": 35.81
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": 33269.25,
+            "observed_pf": 1.713,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 22598.22,
+                "p05": 20692.1,
+                "p95": 24340.88
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 22580.25,
+                "p05": 20758.92,
+                "p95": 24391.06
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": 42659.83,
+            "observed_pf": 1.789,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 26652.84,
+                "p05": 24811.91,
+                "p95": 28322.61
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 26649.74,
+                "p05": 24906.97,
+                "p95": 28457.87
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": 26112.24,
+            "observed_pf": 1.424,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 27818.26,
+                "p05": 27306.24,
+                "p95": 28363.31
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 27789.57,
+                "p05": 27155.87,
+                "p95": 28355.31
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": 45553.6,
+            "observed_pf": 1.974,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 24211.11,
+                "p05": 21623.09,
+                "p95": 26511.44
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 24199.02,
+                "p05": 21850.46,
+                "p95": 26712.46
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": 29518.59,
+            "observed_pf": 1.495,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.005,
+              "net": {
+                "mean": 26767.75,
+                "p05": 25011.56,
+                "p95": 28418.57
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0025,
+              "pf_p": 0.015,
+              "net": {
+                "mean": 26728.16,
+                "p05": 25006.04,
+                "p95": 28463.83
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.015,
+                "pf_p": 0.025
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0125,
+                "pf_p": 0.02
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": 33829.56,
+            "observed_pf": 1.714,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 22631.14,
+                "p05": 20364.63,
+                "p95": 25094.14
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 22627.07,
+                "p05": 20195.41,
+                "p95": 25046.17
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": 23880.28,
+            "observed_pf": 1.462,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.18,
+              "pf_p": 0.175,
+              "net": {
+                "mean": 23228.6,
+                "p05": 22046.33,
+                "p95": 24313.94
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.1725,
+              "pf_p": 0.165,
+              "net": {
+                "mean": 23218.87,
+                "p05": 22007.65,
+                "p95": 24289.51
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.18,
+                "pf_p": 0.1875
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.2275,
+                "pf_p": 0.2025
+              }
+            }
+          }
+        },
+        "refused_entries": 589
+      },
+      "oos_2020_arms": {
+        "baseline": {
+          "n": 881,
+          "net": 3586.59,
+          "pf": 1.269,
+          "win_rate": 60.95,
+          "max_dd_dollars": 406.71,
+          "max_dd_pct": 3.42,
+          "sharpe": 1.66,
+          "calmar": 8.82
+        },
+        "gate_only": {
+          "n": 881,
+          "net": 5628.64,
+          "pf": 1.628,
+          "win_rate": 51.19,
+          "max_dd_dollars": 280.85,
+          "max_dd_pct": 1.81,
+          "sharpe": 2.98,
+          "calmar": 20.04
+        },
+        "sizing_only": {
+          "n": 881,
+          "net": 7335.3,
+          "pf": 1.668,
+          "win_rate": 60.95,
+          "max_dd_dollars": 267.17,
+          "max_dd_pct": 1.82,
+          "sharpe": 3.2,
+          "calmar": 27.46
+        },
+        "conf_only": {
+          "n": 881,
+          "net": 3100.73,
+          "pf": 1.23,
+          "win_rate": 60.95,
+          "max_dd_dollars": 431.85,
+          "max_dd_pct": 3.71,
+          "sharpe": 1.47,
+          "calmar": 7.18
+        },
+        "gate_plus_sizing": {
+          "n": 881,
+          "net": 8356.32,
+          "pf": 1.951,
+          "win_rate": 51.19,
+          "max_dd_dollars": 229.75,
+          "max_dd_pct": 1.53,
+          "sharpe": 3.76,
+          "calmar": 36.37
+        },
+        "isotonic_ladder": {
+          "n": 881,
+          "net": 4261.58,
+          "pf": 1.342,
+          "win_rate": 60.95,
+          "max_dd_dollars": 406.71,
+          "max_dd_pct": 3.42,
+          "sharpe": 1.98,
+          "calmar": 10.48
+        },
+        "gate_plus_isotonic": {
+          "n": 881,
+          "net": 6067.39,
+          "pf": 1.723,
+          "win_rate": 51.19,
+          "max_dd_dollars": 214.41,
+          "max_dd_pct": 1.81,
+          "sharpe": 3.17,
+          "calmar": 28.3
+        },
+        "min_isotonic_conf": {
+          "n": 881,
+          "net": 3402.78,
+          "pf": 1.29,
+          "win_rate": 60.95,
+          "max_dd_dollars": 411.3,
+          "max_dd_pct": 3.58,
+          "sharpe": 1.76,
+          "calmar": 8.27
+        },
+        "nulls": {
+          "gate_only": {
+            "observed_net": 5628.64,
+            "observed_pf": 1.628,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2752.95,
+                "p05": 2060.16,
+                "p95": 3567.65
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2758.29,
+                "p05": 1955.53,
+                "p95": 3526.61
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "sizing_only": {
+            "observed_net": 7335.3,
+            "observed_pf": 1.668,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3387.65,
+                "p05": 2633.52,
+                "p95": 4106.62
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 3343.95,
+                "p05": 2607.32,
+                "p95": 4010.65
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "conf_only": {
+            "observed_net": 3100.73,
+            "observed_pf": 1.23,
+            "draws": 400,
+            "iid": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 3623.18,
+                "p05": 3404.93,
+                "p95": 3843.28
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 1.0,
+              "pf_p": 1.0,
+              "net": {
+                "mean": 3638.3,
+                "p05": 3429.39,
+                "p95": 3869.84
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.9975,
+                "pf_p": 0.9975
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 1.0,
+                "pf_p": 1.0
+              }
+            }
+          },
+          "gate_plus_sizing": {
+            "observed_net": 8356.32,
+            "observed_pf": 1.951,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2970.83,
+                "p05": 1983.21,
+                "p95": 3989.79
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2929.8,
+                "p05": 1924.49,
+                "p95": 3918.77
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "isotonic_ladder": {
+            "observed_net": 4261.58,
+            "observed_pf": 1.342,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0025,
+              "pf_p": 0.0025,
+              "net": {
+                "mean": 3408.81,
+                "p05": 2953.47,
+                "p95": 3854.56
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0025,
+              "net": {
+                "mean": 3438.86,
+                "p05": 3004.26,
+                "p95": 3914.38
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0025,
+                "pf_p": 0.0025
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0025,
+                "pf_p": 0.005
+              }
+            }
+          },
+          "gate_plus_isotonic": {
+            "observed_net": 6067.39,
+            "observed_pf": 1.723,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2633.57,
+                "p05": 1749.81,
+                "p95": 3509.72
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.0,
+              "pf_p": 0.0,
+              "net": {
+                "mean": 2674.43,
+                "p05": 1833.27,
+                "p95": 3512.88
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.0,
+                "pf_p": 0.0
+              }
+            }
+          },
+          "min_isotonic_conf": {
+            "observed_net": 3402.78,
+            "observed_pf": 1.29,
+            "draws": 400,
+            "iid": {
+              "net_p": 0.1925,
+              "pf_p": 0.165,
+              "net": {
+                "mean": 3192.78,
+                "p05": 2807.23,
+                "p95": 3537.73
+              }
+            },
+            "block_length": 10,
+            "block": {
+              "net_p": 0.1825,
+              "pf_p": 0.1675,
+              "net": {
+                "mean": 3216.53,
+                "p05": 2903.29,
+                "p95": 3595.61
+              }
+            },
+            "block_sensitivity": {
+              "block_5": {
+                "block_length": 5,
+                "net_p": 0.19,
+                "pf_p": 0.1675
+              },
+              "block_20": {
+                "block_length": 20,
+                "net_p": 0.175,
+                "pf_p": 0.135
+              }
+            }
+          }
+        },
+        "refused_entries": 199
+      }
+    }
+  }
+}

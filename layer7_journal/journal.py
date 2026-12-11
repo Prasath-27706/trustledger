@@ -17,7 +17,7 @@ from layer3_regime.classifier import Regime
 class TradeRecord:
     account_id: str
     instrument: str
-    strategy_id: str          # e.g. "discretionary:prasath" or an algo strategy id
+    strategy_id: str          # e.g. "discretionary:default" or an algo strategy id
     regime: Regime
     entry_price: float
     exit_price: float | None
@@ -43,7 +43,7 @@ class TradeJournal:
         trade.closed_at = closed_at
         trade.outcome_won = exit_price > trade.entry_price  # TODO: handle short positions properly
 
-    def discretionary_trades(self, trader_label: str = "prasath") -> list[TradeRecord]:
+    def discretionary_trades(self, trader_label: str = "default") -> list[TradeRecord]:
         prefix = f"{DISCRETIONARY_PREFIX}{trader_label}"
         return [t for t in self._trades if t.strategy_id == prefix]
 

@@ -1,8 +1,11 @@
 """
-Layer 3 — Evidential Deep Learning (EDL) Dirichlet Classifier Head
+Layer 3 — Legacy 3-class Evidential Deep Learning (EDL) regime head
 Maps 5 market features -> Dirichlet evidence -> regime beliefs + epistemic uncertainty.
 
-Loads trained weights from models/edl_weights.npz when available.
+This module is kept for research reproducibility only. The deployed risk path uses
+the binary K=2 volatility-expansion heads in layer3_regime/multi_tf_edl.py.
+
+Loads archived weights from models/_archive_3class/edl_weights.npz when available.
 Falls back to random Xavier init when no trained weights exist.
 
 Features: ATR, ADX, Realised Volatility, Log Returns, Volume Ratio
@@ -18,7 +21,7 @@ from layer3_regime.bayesian_streaming import DirichletBayesianTracker
 
 # Default weights path (relative to project root)
 _DEFAULT_WEIGHTS = os.path.join(
-    os.path.dirname(__file__), "..", "models", "edl_weights.npz"
+    os.path.dirname(__file__), "..", "models", "_archive_3class", "edl_weights.npz"
 )
 
 

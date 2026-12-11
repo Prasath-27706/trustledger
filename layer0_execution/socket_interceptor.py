@@ -1,9 +1,11 @@
 """
-Layer 0 — Low-Latency TCP Socket Packet Interceptor
-Wraps outbound network socket connections (FIX / REST / JSON RPC) with low-overhead inline inspection.
+Layer 0 — User-Space TCP Socket Packet Interceptor
+Wraps outbound network socket connections with inline policy + Guardian inspection.
 
-If Meta-Cognitive Guardian invalidates execution (M_t < threshold or stale feed),
-the interceptor suppresses packet write at the TCP socket layer and returns a NetworkInhibitedResult.
+If EBPFExecutionGate policy checks or MetaCognitiveGuardian invalidate execution,
+the interceptor suppresses socket `sendall()` and returns SocketInterceptionResult.
+Note: Currently exercised in `/api/v1/socket-gate/inspect` and unit tests; real
+API order routes enforce refusal via `GateGuard` -> `ExecutionGate`.
 """
 import time
 import socket
@@ -63,6 +65,7 @@ class TCPSocketInterceptor:
             epistemic_u=epistemic_uncertainty,
             vol_expansion=is_exp,
             kill_switch=False,
+            is_stale=bool(feed_health.is_stale),
         )
         ebpf_res = self.ebpf_gate.inspect_packet(raw_packet_bytes)
 
@@ -84,7 +87,8 @@ class TCPSocketInterceptor:
             feed_health=feed_health,
             conformal_radius=conformal_radius,
             regime=regime,
-            epistemic_uncertainty=epistemic_uncertainty
+            epistemic_uncertainty=epistemic_uncertainty,
+            vol_expansion_detected=vol_expansion_detected
         )
         
         t_end = time.perf_counter()

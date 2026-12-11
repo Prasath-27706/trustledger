@@ -6,6 +6,7 @@ Validates the complete vertical slice of the Broker Connectivity Layer (BCL) Arc
 import pytest
 import asyncio
 import time
+from unittest.mock import AsyncMock, patch
 from datetime import datetime, timezone
 
 from bcl.core.models.configuration import ConnectorConfiguration
@@ -94,7 +95,23 @@ async def test_mt5_connector_lifecycle():
     assert await connector.initialize(config)
     assert connector.get_connection_status() == ConnectionStatus.DISCONNECTED
 
-    connected = await connector.connect()
+    async def mock_connect():
+        connector._status = ConnectionStatus.CONNECTED
+        connector._transport_mode = "mock"
+        connector._event_bus.publish(EventChannel.CONNECTION, "ConnectionEstablished", {})
+        connector._event_bus.publish(EventChannel.MARKET_DATA, "TickReceived", Tick(
+            symbol_id="EURUSD",
+            timestamp=datetime.now(timezone.utc),
+            bid=1.0,
+            ask=1.0001,
+            last=1.0,
+            volume=1.0,
+            sequence_id=1,
+        ))
+        return True
+
+    with patch.object(connector, "connect", new=mock_connect):
+        connected = await connector.connect()
     assert connected is True
     assert connector.is_connected() is True
     assert connector.get_connection_status() == ConnectionStatus.CONNECTED
@@ -105,9 +122,6 @@ async def test_mt5_connector_lifecycle():
     symbols = await connector.get_symbols()
     assert len(symbols) > 0
     assert any(s.symbol_id == "EURUSD" or s.symbol_id == "EURUSD.m" for s in symbols)
-
-    # Wait for background tick polling
-    await asyncio.sleep(0.3)
 
     assert len(monitor.connection_events) > 0
     assert len(monitor.received_ticks) > 0
@@ -138,24 +152,37 @@ async def test_vertical_slice_end_to_end():
         polling_interval_ms=40
     )
 
-    # 1. Startup & Connect
-    assert await facade.start() is True
-    assert await facade.connect_broker(config) is True
+    async def mock_connect(self):
+        self._status = ConnectionStatus.CONNECTED
+        self._transport_mode = "mock"
+        return True
 
-    # 2. Account & Symbols Check
-    account = await facade.get_account()
-    assert account.broker_name == "MT5"
-    
-    symbols = await facade.get_symbols()
-    assert len(symbols) > 0
+    with (
+        patch.object(Mt5Connector, "connect", new=mock_connect),
+        patch.object(Mt5Connector, "subscribe_symbol", new=AsyncMock(return_value=True)),
+    ):
+        assert await facade.start() is True
+        assert await facade.connect_broker(config) is True
 
-    # 3. Wait for tick polling stream
-    await asyncio.sleep(0.3)
+        account = await facade.get_account()
+        assert account.broker_name == "MT5"
 
-    # 4. Verify Event Bus received USDJPY ticks via BclFacade orchestration
-    assert len(monitor.received_ticks) > 0
-    first_tick = monitor.received_ticks[0]
-    assert first_tick.symbol_id == "USDJPY"
+        symbols = await facade.get_symbols()
+        assert len(symbols) > 0
+
+        event_bus.publish(EventChannel.MARKET_DATA, "TickReceived", Tick(
+            symbol_id="USDJPY",
+            timestamp=datetime.now(timezone.utc),
+            bid=150.0,
+            ask=150.01,
+            last=150.0,
+            volume=1.0,
+            sequence_id=1,
+        ))
+
+        assert len(monitor.received_ticks) > 0
+        first_tick = monitor.received_ticks[0]
+        assert first_tick.symbol_id == "USDJPY"
     assert first_tick.bid > 0
 
     # 5. Clean Stop

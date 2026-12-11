@@ -36,6 +36,9 @@ class OrderBookSnapshot:
     bids: list[OrderBookLevel] = field(default_factory=list)
     asks: list[OrderBookLevel] = field(default_factory=list)
     source: str = "unknown"   # e.g. "dukascopy", "ibkr", "databento"
+    spread: float = 0.0
+    microprice: float = 0.0
+    obi: float = 0.0
 
     def best_bid(self) -> OrderBookLevel | None:
         return self.bids[0] if self.bids else None

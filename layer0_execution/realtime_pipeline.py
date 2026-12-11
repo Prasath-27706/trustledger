@@ -6,7 +6,8 @@ Wine bridge (:8001):
 
     real MT5 bars/tick
         -> RealDataFeatureExtractor (ATR/ADX/realised-vol/log-ret/vol-ratio)
-        -> DirichletEvidentialNN (EDL: regime beliefs + epistemic u)
+        -> rule-based regime + BinaryExpansionHead (u + P(expansion); sensor-only
+           when no head is trained for this symbol/timeframe)
         -> ProvenanceConformalController (P-CRC interval, provenance-weighted q)
         -> MetaCognitiveGuardian (M_t vector hull) via ExecutionGate
         -> MT5ExecutionGateway.submit_order  (real mt5.order_send through /order)
@@ -25,8 +26,8 @@ import numpy as np
 from layer0_execution.mt5_gateway import MT5ExecutionGateway
 from layer0_execution.execution_gate import ExecutionGate, ExecutionRefusalPacketException
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth, GuardianDecision
-from layer3_regime.classifier import Regime, RegimeFeatures
-from layer3_regime.evidential_edl import DirichletEvidentialNN
+from layer3_regime.classifier import Regime, RegimeClassifier, RegimeFeatures
+from layer3_regime.binary_edl import BinaryExpansionHead, extract_features_for_head
 from layer3_regime.real_data_pipeline import RealDataFeatureExtractor
 from layer4_calibration.pcrc import ProvenanceConformalController, ConformalInterval
 
@@ -45,6 +46,8 @@ class RealtimeDecision:
     interval: Optional[ConformalInterval] = None
     regime: str = "ranging"
     epistemic_uncertainty_u: float = 0.0
+    vol_expansion_prob: Optional[float] = None
+    edl_mode: str = "none"
     spread: float = 0.0
     latency_ms: float = 0.0
     m_t: float = 0.0
@@ -73,6 +76,8 @@ class RealtimeDecision:
             "effective_sample_size": self.interval.effective_sample_size if self.interval else None,
             "regime": self.regime,
             "epistemic_uncertainty_u": self.epistemic_uncertainty_u,
+            "vol_expansion_prob": self.vol_expansion_prob,
+            "edl_mode": self.edl_mode,
             "spread": self.spread,
             "latency_ms": self.latency_ms,
             "m_t": self.m_t,
@@ -104,7 +109,7 @@ class RealtimeExecutionPipeline:
         bridge_url: Optional[str] = None,
         gateway: Optional[MT5ExecutionGateway] = None,
         guardian: Optional[MetaCognitiveGuardian] = None,
-        edl: Optional[DirichletEvidentialNN] = None,
+        edl: Optional[BinaryExpansionHead] = None,
         extractor: Optional[RealDataFeatureExtractor] = None,
         pcrc: Optional[ProvenanceConformalController] = None,
         gate: Optional[ExecutionGate] = None,
@@ -117,8 +122,11 @@ class RealtimeExecutionPipeline:
         self.volume = volume
         self.bridge_url = bridge_url or os.getenv("MT5_BRIDGE_URL", "http://localhost:8001")
         self.gateway = gateway or MT5ExecutionGateway(bridge_url=self.bridge_url)
-        self.guardian = guardian or MetaCognitiveGuardian()
-        self.edl = edl or DirichletEvidentialNN(num_classes=3, seed=42)
+        self.guardian = guardian or MetaCognitiveGuardian(max_epistemic_uncertainty=0.60)
+        # Binary expansion head for this symbol/timeframe; None => sensor-only
+        # (no u veto, no expansion refusal). The archived 3-class net is never used.
+        self.edl = edl if edl is not None else BinaryExpansionHead.resolve(symbol, timeframe)
+        self._rule_clf = RegimeClassifier()
         self.extractor = extractor or RealDataFeatureExtractor()
         self.pcrc = pcrc or ProvenanceConformalController(target_coverage=0.95)
         self.gate = gate or ExecutionGate(guardian=self.guardian)
@@ -172,16 +180,29 @@ class RealtimeExecutionPipeline:
         closes = np.array([b["close"] for b in bars], dtype=np.float64)
         price = float(closes[-1])
 
-        # 1. Features -> EDL regime + epistemic uncertainty (ML/NN/DL step)
+        # 1. Features -> rule regime + binary expansion head (u + P(expansion))
         X, Y, samples = extractor.extract_features_and_labels(bars, symbol=self.symbol)
         last = samples[-1]
         features = RegimeFeatures(
             atr=last.atr, adx=last.adx, realised_volatility=last.realised_volatility,
             log_return=last.log_return, volume_ratio=last.volume_ratio,
         )
-        edl_outcome = self.edl.predict(features)
-        regime = edl_outcome.predicted_regime
-        u = edl_outcome.epistemic_uncertainty_u
+        regime = self._rule_clf.classify(features)
+        u = 0.0
+        p_expand: Optional[float] = None
+        vol_flag: Optional[bool] = None
+        edl_mode = "none"
+        if self.edl is not None:
+            try:
+                feat = extract_features_for_head(self.edl, bars)
+                if feat is not None:
+                    out = self.edl.predict(feat)
+                    u = out.u
+                    p_expand = out.p_expand
+                    vol_flag = out.expansion
+                    edl_mode = "binary"
+            except Exception:
+                u, p_expand, vol_flag, edl_mode = 0.0, None, None, "none"
 
         # 2. P-CRC: provenance-weighted conformal interval on the next-bar close
         forecast_return = self._forecast_return(closes, regime)
@@ -211,6 +232,8 @@ class RealtimeExecutionPipeline:
             interval=interval,
             regime=regime.value,
             epistemic_uncertainty_u=u,
+            vol_expansion_prob=p_expand,
+            edl_mode=edl_mode,
             spread=spread,
             latency_ms=latency_ms,
             volume=self.volume,
@@ -235,9 +258,11 @@ class RealtimeExecutionPipeline:
                 send_fn=send_fn,
                 strategy_id="realtime_pipeline",
                 feed_health=feed,
-                conformal_radius=interval.quantile_q,
+                conformal_radius=interval.quantile_q / max(price, 1e-12),
                 regime=regime,
                 epistemic_uncertainty=u,
+                # False -> LOW_VOLATILITY_EXPANSION; None (no head) -> inactive.
+                vol_expansion_detected=vol_flag,
                 account_id=self.account_id,
                 symbol=self.symbol,
                 side=side,
@@ -249,7 +274,7 @@ class RealtimeExecutionPipeline:
             decision.m_t = self.gate.guardian.inspect_decision(
                 strategy_id="realtime_pipeline",
                 feed_health=feed,
-                conformal_radius=interval.quantile_q,
+                conformal_radius=interval.quantile_q / max(price, 1e-12),
                 regime=regime,
                 epistemic_uncertainty=u,
             ).metrics.get("m_t", 0.0)

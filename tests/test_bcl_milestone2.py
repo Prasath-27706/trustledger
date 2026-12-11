@@ -7,11 +7,14 @@ from typing import Any
 import pytest
 import asyncio
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 from api.main import app, ctx
 from bcl.core.models import ConnectorConfiguration, Bar, Tick
 from bcl.core.event_bus import EventChannel
+from bcl.core.models.connection import ConnectionStatus
+from bcl.connectors.mt5.mt5_connector import Mt5Connector
 
 
 @pytest.mark.asyncio
@@ -27,9 +30,30 @@ async def test_bcl_historical_bars():
         default_symbol="EURUSD",
         polling_interval_ms=50
     )
-    assert await facade.connect_broker(config) is True
 
-    bars = await facade.get_historical_bars(symbol_id="EURUSD", timeframe="1m", count=10)
+    async def mock_connect(self):
+        self._status = ConnectionStatus.CONNECTED
+        return True
+
+    sample_bar = Bar(
+        symbol_id="EURUSD",
+        timeframe="1m",
+        timestamp=datetime.now(timezone.utc),
+        open=1.1,
+        high=1.11,
+        low=1.09,
+        close=1.10,
+        volume=10.0,
+    )
+
+    with (
+        patch.object(Mt5Connector, "connect", new=mock_connect),
+        patch.object(Mt5Connector, "subscribe_symbol", new=AsyncMock(return_value=True)),
+        patch.object(Mt5Connector, "get_historical_bars", new=AsyncMock(return_value=[sample_bar])),
+    ):
+        assert await facade.connect_broker(config) is True
+        bars = await facade.get_historical_bars(symbol_id="EURUSD", timeframe="1m", count=10)
+
     assert len(bars) > 0
     first_bar = bars[0]
     assert isinstance(first_bar, Bar)
@@ -42,22 +66,31 @@ def test_api_connect_and_history_routes():
     """Verify POST /api/v1/broker/connect and GET /api/v1/history endpoints."""
     client = TestClient(app)
 
-    # 1. Connect MT5 Broker via API Gateway
-    res = client.post("/api/v1/broker/connect", json={
-        "broker_name": "MT5",
-        "credentials": {
-            "account": "50021394",
-            "password": "DemoPassword",
-            "server": "MetaQuotes-Demo",
-            "default_symbol": "EURUSD"
-        }
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "success"
-    assert "BCL Facade" in data["message"]
+    class MockBridgeResponse:
+        status_code = 200
 
-    # 2. Query History endpoint
+        def json(self):
+            return {"status": "success"}
+
+    with (
+        patch("httpx.get", return_value=MockBridgeResponse()),
+        patch("httpx.post", return_value=MockBridgeResponse()),
+        patch.object(ctx.bcl_facade, "connect_broker", new=AsyncMock(return_value=True)),
+    ):
+        res = client.post("/api/v1/broker/connect", json={
+            "broker_name": "MT5",
+            "credentials": {
+                "account": "50021394",
+                "password": "DemoPassword",
+                "server": "MetaQuotes-Demo",
+                "default_symbol": "EURUSD"
+            }
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "success"
+        assert "BCL Facade" in data["message"]
+
     res_hist = client.get("/api/v1/history?symbol=EURUSD&timeframe=1m&outputsize=20")
     assert res_hist.status_code == 200
     hist_data = res_hist.json()

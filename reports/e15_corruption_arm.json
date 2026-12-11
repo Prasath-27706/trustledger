@@ -1,0 +1,3140 @@
+{
+  "data": "/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/XAUUSD_1h.csv",
+  "bars": 43151,
+  "episodes": {
+    "fraction": 0.08,
+    "bars": 3339,
+    "block": 24,
+    "seed": 20261208
+  },
+  "severities": [
+    0.0,
+    25.0,
+    50.0,
+    100.0
+  ],
+  "k_thresholds": [
+    0.7,
+    0.8,
+    0.85,
+    0.9
+  ],
+  "risk_budgets_atr": [
+    1.5,
+    2.5,
+    3.5
+  ],
+  "feed_penalties": [
+    0.25,
+    0.5,
+    0.75
+  ],
+  "clean_baseline": {
+    "n": 1895,
+    "net": 40066.41,
+    "pf": 1.617,
+    "win_rate": 60.53,
+    "max_dd_dollars": 1664.73,
+    "max_dd_pct": 5.43,
+    "sharpe": 3.43,
+    "calmar": 24.07
+  },
+  "types": {
+    "stale": {
+      "entries": 1895,
+      "entries_in_episodes": 141,
+      "arms": {
+        "baseline": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "hard_feed": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "score_guard": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "feed_gate": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "deployed": {
+          "severity": {
+            "0": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "25": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "50": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "100": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 60.67
+        },
+        "sizing_only": {
+          "severity": {
+            "0": {
+              "net": 52450.62,
+              "pf": 2.028,
+              "max_dd_dollars": 874.64,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49338.12,
+              "pf": 1.945,
+              "max_dd_dollars": 912.14,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46225.62,
+              "pf": 1.859,
+              "max_dd_dollars": 1008.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 40000.62,
+              "pf": 1.69,
+              "max_dd_dollars": 1258.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 0.0
+        },
+        "k_breaker_0.70": {
+          "severity": {
+            "0": {
+              "net": 32873.21,
+              "pf": 1.523,
+              "max_dd_dollars": 2158.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "25": {
+              "net": 29548.21,
+              "pf": 1.46,
+              "max_dd_dollars": 2233.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "50": {
+              "net": 26223.21,
+              "pf": 1.396,
+              "max_dd_dollars": 2308.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "100": {
+              "net": 19573.21,
+              "pf": 1.276,
+              "max_dd_dollars": 2723.88,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            }
+          },
+          "selectivity": {
+            "refused_n": 8,
+            "refused_mean": 69.08,
+            "taken_n": 133,
+            "taken_mean": 15.7
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.80": {
+          "severity": {
+            "0": {
+              "net": 36807.55,
+              "pf": 1.575,
+              "max_dd_dollars": 2158.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "25": {
+              "net": 33457.55,
+              "pf": 1.512,
+              "max_dd_dollars": 2233.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "50": {
+              "net": 30107.55,
+              "pf": 1.447,
+              "max_dd_dollars": 2308.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "100": {
+              "net": 23407.55,
+              "pf": 1.325,
+              "max_dd_dollars": 2632.62,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            }
+          },
+          "selectivity": {
+            "refused_n": 7,
+            "refused_mean": 92.59,
+            "taken_n": 134,
+            "taken_mean": 14.87
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.85": {
+          "severity": {
+            "0": {
+              "net": 37376.21,
+              "pf": 1.58,
+              "max_dd_dollars": 2254.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "25": {
+              "net": 33976.21,
+              "pf": 1.516,
+              "max_dd_dollars": 2329.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "50": {
+              "net": 30576.21,
+              "pf": 1.451,
+              "max_dd_dollars": 2404.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "100": {
+              "net": 23776.21,
+              "pf": 1.327,
+              "max_dd_dollars": 2728.12,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            }
+          },
+          "selectivity": {
+            "refused_n": 5,
+            "refused_mean": 117.94,
+            "taken_n": 136,
+            "taken_mean": 15.08
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.90": {
+          "severity": {
+            "0": {
+              "net": 37870.41,
+              "pf": 1.586,
+              "max_dd_dollars": 2083.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "25": {
+              "net": 34420.41,
+              "pf": 1.521,
+              "max_dd_dollars": 2183.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "50": {
+              "net": 30970.41,
+              "pf": 1.455,
+              "max_dd_dollars": 2283.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "100": {
+              "net": 24070.41,
+              "pf": 1.331,
+              "max_dd_dollars": 2656.82,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            }
+          },
+          "selectivity": {
+            "refused_n": 3,
+            "refused_mean": 82.37,
+            "taken_n": 138,
+            "taken_mean": 17.35
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_1.5atr": {
+          "severity": {
+            "0": {
+              "net": 4225.76,
+              "pf": 1.103,
+              "max_dd_dollars": 3889.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "25": {
+              "net": 2400.76,
+              "pf": 1.057,
+              "max_dd_dollars": 4414.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "50": {
+              "net": 575.76,
+              "pf": 1.013,
+              "max_dd_dollars": 5178.22,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "100": {
+              "net": -3074.24,
+              "pf": 0.933,
+              "max_dd_dollars": 7736.52,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            }
+          },
+          "selectivity": {
+            "refused_n": 68,
+            "refused_mean": 26.75,
+            "taken_n": 73,
+            "taken_mean": 11.26
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_2.5atr": {
+          "severity": {
+            "0": {
+              "net": 28477.87,
+              "pf": 1.462,
+              "max_dd_dollars": 1684.43,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "25": {
+              "net": 25227.87,
+              "pf": 1.399,
+              "max_dd_dollars": 1886.48,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "50": {
+              "net": 21977.87,
+              "pf": 1.338,
+              "max_dd_dollars": 2374.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "100": {
+              "net": 15477.87,
+              "pf": 1.222,
+              "max_dd_dollars": 3674.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            }
+          },
+          "selectivity": {
+            "refused_n": 11,
+            "refused_mean": 86.73,
+            "taken_n": 130,
+            "taken_mean": 12.98
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_3.5atr": {
+          "severity": {
+            "0": {
+              "net": 38592.39,
+              "pf": 1.598,
+              "max_dd_dollars": 1779.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "25": {
+              "net": 35117.39,
+              "pf": 1.532,
+              "max_dd_dollars": 1954.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "50": {
+              "net": 31642.39,
+              "pf": 1.465,
+              "max_dd_dollars": 2129.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "100": {
+              "net": 24692.39,
+              "pf": 1.339,
+              "max_dd_dollars": 2770.03,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            }
+          },
+          "selectivity": {
+            "refused_n": 2,
+            "refused_mean": 105.42,
+            "taken_n": 139,
+            "taken_mean": 17.48
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "feed_sized_0.25": {
+          "severity": {
+            "0": {
+              "net": 49898.0,
+              "pf": 2.036,
+              "max_dd_dollars": 858.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49119.87,
+              "pf": 2.014,
+              "max_dd_dollars": 889.68,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 48341.75,
+              "pf": 1.99,
+              "max_dd_dollars": 920.93,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 46785.5,
+              "pf": 1.938,
+              "max_dd_dollars": 983.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.50": {
+          "severity": {
+            "0": {
+              "net": 50748.87,
+              "pf": 2.033,
+              "max_dd_dollars": 841.88,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49192.62,
+              "pf": 1.99,
+              "max_dd_dollars": 887.48,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 47636.37,
+              "pf": 1.943,
+              "max_dd_dollars": 949.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 44523.87,
+              "pf": 1.847,
+              "max_dd_dollars": 1074.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.75": {
+          "severity": {
+            "0": {
+              "net": 51599.75,
+              "pf": 2.031,
+              "max_dd_dollars": 858.26,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49265.37,
+              "pf": 1.967,
+              "max_dd_dollars": 886.38,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46931.0,
+              "pf": 1.9,
+              "max_dd_dollars": 979.02,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 42262.25,
+              "pf": 1.765,
+              "max_dd_dollars": 1166.52,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        }
+      }
+    },
+    "latency": {
+      "entries": 1895,
+      "entries_in_episodes": 141,
+      "arms": {
+        "baseline": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "hard_feed": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "score_guard": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "feed_gate": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "deployed": {
+          "severity": {
+            "0": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "25": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "50": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "100": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 60.67
+        },
+        "sizing_only": {
+          "severity": {
+            "0": {
+              "net": 52450.62,
+              "pf": 2.028,
+              "max_dd_dollars": 874.64,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49338.12,
+              "pf": 1.945,
+              "max_dd_dollars": 912.14,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46225.62,
+              "pf": 1.859,
+              "max_dd_dollars": 1008.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 40000.62,
+              "pf": 1.69,
+              "max_dd_dollars": 1258.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 0.0
+        },
+        "k_breaker_0.70": {
+          "severity": {
+            "0": {
+              "net": 32873.21,
+              "pf": 1.523,
+              "max_dd_dollars": 2158.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "25": {
+              "net": 29548.21,
+              "pf": 1.46,
+              "max_dd_dollars": 2233.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "50": {
+              "net": 26223.21,
+              "pf": 1.396,
+              "max_dd_dollars": 2308.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "100": {
+              "net": 19573.21,
+              "pf": 1.276,
+              "max_dd_dollars": 2723.88,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            }
+          },
+          "selectivity": {
+            "refused_n": 8,
+            "refused_mean": 69.08,
+            "taken_n": 133,
+            "taken_mean": 15.7
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.80": {
+          "severity": {
+            "0": {
+              "net": 36807.55,
+              "pf": 1.575,
+              "max_dd_dollars": 2158.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "25": {
+              "net": 33457.55,
+              "pf": 1.512,
+              "max_dd_dollars": 2233.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "50": {
+              "net": 30107.55,
+              "pf": 1.447,
+              "max_dd_dollars": 2308.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "100": {
+              "net": 23407.55,
+              "pf": 1.325,
+              "max_dd_dollars": 2632.62,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            }
+          },
+          "selectivity": {
+            "refused_n": 7,
+            "refused_mean": 92.59,
+            "taken_n": 134,
+            "taken_mean": 14.87
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.85": {
+          "severity": {
+            "0": {
+              "net": 37376.21,
+              "pf": 1.58,
+              "max_dd_dollars": 2254.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "25": {
+              "net": 33976.21,
+              "pf": 1.516,
+              "max_dd_dollars": 2329.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "50": {
+              "net": 30576.21,
+              "pf": 1.451,
+              "max_dd_dollars": 2404.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "100": {
+              "net": 23776.21,
+              "pf": 1.327,
+              "max_dd_dollars": 2728.12,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            }
+          },
+          "selectivity": {
+            "refused_n": 5,
+            "refused_mean": 117.94,
+            "taken_n": 136,
+            "taken_mean": 15.08
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.90": {
+          "severity": {
+            "0": {
+              "net": 37870.41,
+              "pf": 1.586,
+              "max_dd_dollars": 2083.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "25": {
+              "net": 34420.41,
+              "pf": 1.521,
+              "max_dd_dollars": 2183.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "50": {
+              "net": 30970.41,
+              "pf": 1.455,
+              "max_dd_dollars": 2283.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "100": {
+              "net": 24070.41,
+              "pf": 1.331,
+              "max_dd_dollars": 2656.82,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            }
+          },
+          "selectivity": {
+            "refused_n": 3,
+            "refused_mean": 82.37,
+            "taken_n": 138,
+            "taken_mean": 17.35
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_1.5atr": {
+          "severity": {
+            "0": {
+              "net": 4225.76,
+              "pf": 1.103,
+              "max_dd_dollars": 3889.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "25": {
+              "net": 2400.76,
+              "pf": 1.057,
+              "max_dd_dollars": 4414.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "50": {
+              "net": 575.76,
+              "pf": 1.013,
+              "max_dd_dollars": 5178.22,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "100": {
+              "net": -3074.24,
+              "pf": 0.933,
+              "max_dd_dollars": 7736.52,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            }
+          },
+          "selectivity": {
+            "refused_n": 68,
+            "refused_mean": 26.75,
+            "taken_n": 73,
+            "taken_mean": 11.26
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_2.5atr": {
+          "severity": {
+            "0": {
+              "net": 28477.87,
+              "pf": 1.462,
+              "max_dd_dollars": 1684.43,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "25": {
+              "net": 25227.87,
+              "pf": 1.399,
+              "max_dd_dollars": 1886.48,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "50": {
+              "net": 21977.87,
+              "pf": 1.338,
+              "max_dd_dollars": 2374.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "100": {
+              "net": 15477.87,
+              "pf": 1.222,
+              "max_dd_dollars": 3674.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            }
+          },
+          "selectivity": {
+            "refused_n": 11,
+            "refused_mean": 86.73,
+            "taken_n": 130,
+            "taken_mean": 12.98
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_3.5atr": {
+          "severity": {
+            "0": {
+              "net": 38592.39,
+              "pf": 1.598,
+              "max_dd_dollars": 1779.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "25": {
+              "net": 35117.39,
+              "pf": 1.532,
+              "max_dd_dollars": 1954.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "50": {
+              "net": 31642.39,
+              "pf": 1.465,
+              "max_dd_dollars": 2129.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "100": {
+              "net": 24692.39,
+              "pf": 1.339,
+              "max_dd_dollars": 2770.03,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            }
+          },
+          "selectivity": {
+            "refused_n": 2,
+            "refused_mean": 105.42,
+            "taken_n": 139,
+            "taken_mean": 17.48
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "feed_sized_0.25": {
+          "severity": {
+            "0": {
+              "net": 49898.0,
+              "pf": 2.036,
+              "max_dd_dollars": 858.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49119.87,
+              "pf": 2.014,
+              "max_dd_dollars": 889.68,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 48341.75,
+              "pf": 1.99,
+              "max_dd_dollars": 920.93,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 46785.5,
+              "pf": 1.938,
+              "max_dd_dollars": 983.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.50": {
+          "severity": {
+            "0": {
+              "net": 50748.87,
+              "pf": 2.033,
+              "max_dd_dollars": 841.88,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49192.62,
+              "pf": 1.99,
+              "max_dd_dollars": 887.48,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 47636.37,
+              "pf": 1.943,
+              "max_dd_dollars": 949.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 44523.87,
+              "pf": 1.847,
+              "max_dd_dollars": 1074.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.75": {
+          "severity": {
+            "0": {
+              "net": 51599.75,
+              "pf": 2.031,
+              "max_dd_dollars": 858.26,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49265.37,
+              "pf": 1.967,
+              "max_dd_dollars": 886.38,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46931.0,
+              "pf": 1.9,
+              "max_dd_dollars": 979.02,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 42262.25,
+              "pf": 1.765,
+              "max_dd_dollars": 1166.52,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        }
+      }
+    },
+    "spread": {
+      "entries": 1895,
+      "entries_in_episodes": 141,
+      "arms": {
+        "baseline": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "hard_feed": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "score_guard": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "feed_gate": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "deployed": {
+          "severity": {
+            "0": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "25": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "50": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "100": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 60.67
+        },
+        "sizing_only": {
+          "severity": {
+            "0": {
+              "net": 52450.62,
+              "pf": 2.028,
+              "max_dd_dollars": 874.64,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49338.12,
+              "pf": 1.945,
+              "max_dd_dollars": 912.14,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46225.62,
+              "pf": 1.859,
+              "max_dd_dollars": 1008.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 40000.62,
+              "pf": 1.69,
+              "max_dd_dollars": 1258.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 0.0
+        },
+        "k_breaker_0.70": {
+          "severity": {
+            "0": {
+              "net": 32873.21,
+              "pf": 1.523,
+              "max_dd_dollars": 2158.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "25": {
+              "net": 29548.21,
+              "pf": 1.46,
+              "max_dd_dollars": 2233.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "50": {
+              "net": 26223.21,
+              "pf": 1.396,
+              "max_dd_dollars": 2308.93,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            },
+            "100": {
+              "net": 19573.21,
+              "pf": 1.276,
+              "max_dd_dollars": 2723.88,
+              "n": 1811,
+              "taken_affected": 133,
+              "refused_affected": 8,
+              "refused_benign": 76
+            }
+          },
+          "selectivity": {
+            "refused_n": 8,
+            "refused_mean": 69.08,
+            "taken_n": 133,
+            "taken_mean": 15.7
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.80": {
+          "severity": {
+            "0": {
+              "net": 36807.55,
+              "pf": 1.575,
+              "max_dd_dollars": 2158.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "25": {
+              "net": 33457.55,
+              "pf": 1.512,
+              "max_dd_dollars": 2233.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "50": {
+              "net": 30107.55,
+              "pf": 1.447,
+              "max_dd_dollars": 2308.93,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            },
+            "100": {
+              "net": 23407.55,
+              "pf": 1.325,
+              "max_dd_dollars": 2632.62,
+              "n": 1857,
+              "taken_affected": 134,
+              "refused_affected": 7,
+              "refused_benign": 31
+            }
+          },
+          "selectivity": {
+            "refused_n": 7,
+            "refused_mean": 92.59,
+            "taken_n": 134,
+            "taken_mean": 14.87
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.85": {
+          "severity": {
+            "0": {
+              "net": 37376.21,
+              "pf": 1.58,
+              "max_dd_dollars": 2254.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "25": {
+              "net": 33976.21,
+              "pf": 1.516,
+              "max_dd_dollars": 2329.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "50": {
+              "net": 30576.21,
+              "pf": 1.451,
+              "max_dd_dollars": 2404.43,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            },
+            "100": {
+              "net": 23776.21,
+              "pf": 1.327,
+              "max_dd_dollars": 2728.12,
+              "n": 1870,
+              "taken_affected": 136,
+              "refused_affected": 5,
+              "refused_benign": 20
+            }
+          },
+          "selectivity": {
+            "refused_n": 5,
+            "refused_mean": 117.94,
+            "taken_n": 136,
+            "taken_mean": 15.08
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.90": {
+          "severity": {
+            "0": {
+              "net": 37870.41,
+              "pf": 1.586,
+              "max_dd_dollars": 2083.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "25": {
+              "net": 34420.41,
+              "pf": 1.521,
+              "max_dd_dollars": 2183.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "50": {
+              "net": 30970.41,
+              "pf": 1.455,
+              "max_dd_dollars": 2283.13,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            },
+            "100": {
+              "net": 24070.41,
+              "pf": 1.331,
+              "max_dd_dollars": 2656.82,
+              "n": 1876,
+              "taken_affected": 138,
+              "refused_affected": 3,
+              "refused_benign": 16
+            }
+          },
+          "selectivity": {
+            "refused_n": 3,
+            "refused_mean": 82.37,
+            "taken_n": 138,
+            "taken_mean": 17.35
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_1.5atr": {
+          "severity": {
+            "0": {
+              "net": 3938.11,
+              "pf": 1.096,
+              "max_dd_dollars": 3889.62,
+              "n": 945,
+              "taken_affected": 72,
+              "refused_affected": 69,
+              "refused_benign": 881
+            },
+            "25": {
+              "net": 2138.11,
+              "pf": 1.051,
+              "max_dd_dollars": 4414.62,
+              "n": 945,
+              "taken_affected": 72,
+              "refused_affected": 69,
+              "refused_benign": 881
+            },
+            "50": {
+              "net": 338.11,
+              "pf": 1.008,
+              "max_dd_dollars": 5178.22,
+              "n": 945,
+              "taken_affected": 72,
+              "refused_affected": 69,
+              "refused_benign": 881
+            },
+            "100": {
+              "net": -3261.89,
+              "pf": 0.928,
+              "max_dd_dollars": 7891.47,
+              "n": 945,
+              "taken_affected": 72,
+              "refused_affected": 69,
+              "refused_benign": 881
+            }
+          },
+          "selectivity": {
+            "refused_n": 69,
+            "refused_mean": 28.38,
+            "taken_n": 72,
+            "taken_mean": 9.49
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_2.5atr": {
+          "severity": {
+            "0": {
+              "net": 28169.17,
+              "pf": 1.457,
+              "max_dd_dollars": 1684.43,
+              "n": 1695,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 189
+            },
+            "25": {
+              "net": 24919.17,
+              "pf": 1.395,
+              "max_dd_dollars": 1886.48,
+              "n": 1695,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 189
+            },
+            "50": {
+              "net": 21669.17,
+              "pf": 1.333,
+              "max_dd_dollars": 2374.86,
+              "n": 1695,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 189
+            },
+            "100": {
+              "net": 15169.17,
+              "pf": 1.218,
+              "max_dd_dollars": 3674.86,
+              "n": 1695,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 189
+            }
+          },
+          "selectivity": {
+            "refused_n": 11,
+            "refused_mean": 86.73,
+            "taken_n": 130,
+            "taken_mean": 12.98
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_3.5atr": {
+          "severity": {
+            "0": {
+              "net": 38463.29,
+              "pf": 1.596,
+              "max_dd_dollars": 1779.93,
+              "n": 1866,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 27
+            },
+            "25": {
+              "net": 34988.29,
+              "pf": 1.53,
+              "max_dd_dollars": 1954.93,
+              "n": 1866,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 27
+            },
+            "50": {
+              "net": 31513.29,
+              "pf": 1.463,
+              "max_dd_dollars": 2129.93,
+              "n": 1866,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 27
+            },
+            "100": {
+              "net": 24563.29,
+              "pf": 1.337,
+              "max_dd_dollars": 2770.03,
+              "n": 1866,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 27
+            }
+          },
+          "selectivity": {
+            "refused_n": 2,
+            "refused_mean": 105.42,
+            "taken_n": 139,
+            "taken_mean": 17.48
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "feed_sized_0.25": {
+          "severity": {
+            "0": {
+              "net": 49898.0,
+              "pf": 2.036,
+              "max_dd_dollars": 858.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49119.87,
+              "pf": 2.014,
+              "max_dd_dollars": 889.68,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 48341.75,
+              "pf": 1.99,
+              "max_dd_dollars": 920.93,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 46785.5,
+              "pf": 1.938,
+              "max_dd_dollars": 983.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.50": {
+          "severity": {
+            "0": {
+              "net": 50748.87,
+              "pf": 2.033,
+              "max_dd_dollars": 841.88,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49192.62,
+              "pf": 1.99,
+              "max_dd_dollars": 887.48,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 47636.37,
+              "pf": 1.943,
+              "max_dd_dollars": 949.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 44523.87,
+              "pf": 1.847,
+              "max_dd_dollars": 1074.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.75": {
+          "severity": {
+            "0": {
+              "net": 51599.75,
+              "pf": 2.031,
+              "max_dd_dollars": 858.26,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49265.37,
+              "pf": 1.967,
+              "max_dd_dollars": 886.38,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46931.0,
+              "pf": 1.9,
+              "max_dd_dollars": 979.02,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 42262.25,
+              "pf": 1.765,
+              "max_dd_dollars": 1166.52,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        }
+      }
+    },
+    "conflict": {
+      "entries": 1895,
+      "entries_in_episodes": 141,
+      "arms": {
+        "baseline": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "hard_feed": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "score_guard": {
+          "severity": {
+            "0": {
+              "net": 40066.41,
+              "pf": 1.617,
+              "max_dd_dollars": 1664.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 36541.41,
+              "pf": 1.55,
+              "max_dd_dollars": 1839.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 33016.41,
+              "pf": 1.483,
+              "max_dd_dollars": 2014.73,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 25966.41,
+              "pf": 1.355,
+              "max_dd_dollars": 2538.42,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": null
+        },
+        "feed_gate": {
+          "severity": {
+            "0": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 37425.41,
+              "pf": 1.623,
+              "max_dd_dollars": 1952.08,
+              "n": 1754,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 18.73,
+          "break_even_vs_sizing": null
+        },
+        "deployed": {
+          "severity": {
+            "0": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "25": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "50": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            },
+            "100": {
+              "net": 44896.88,
+              "pf": 2.22,
+              "max_dd_dollars": 668.5,
+              "n": 1312,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 442
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 60.67
+        },
+        "sizing_only": {
+          "severity": {
+            "0": {
+              "net": 52450.62,
+              "pf": 2.028,
+              "max_dd_dollars": 874.64,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49338.12,
+              "pf": 1.945,
+              "max_dd_dollars": 912.14,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46225.62,
+              "pf": 1.859,
+              "max_dd_dollars": 1008.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 40000.62,
+              "pf": 1.69,
+              "max_dd_dollars": 1258.06,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 0.0
+        },
+        "k_breaker_0.70": {
+          "severity": {
+            "0": {
+              "net": 30784.83,
+              "pf": 1.528,
+              "max_dd_dollars": 2027.88,
+              "n": 1678,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 76
+            },
+            "25": {
+              "net": 30784.83,
+              "pf": 1.528,
+              "max_dd_dollars": 2027.88,
+              "n": 1678,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 76
+            },
+            "50": {
+              "net": 30784.83,
+              "pf": 1.528,
+              "max_dd_dollars": 2027.88,
+              "n": 1678,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 76
+            },
+            "100": {
+              "net": 30784.83,
+              "pf": 1.528,
+              "max_dd_dollars": 2027.88,
+              "n": 1678,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 76
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 65.83,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.80": {
+          "severity": {
+            "0": {
+              "net": 34814.66,
+              "pf": 1.587,
+              "max_dd_dollars": 2027.88,
+              "n": 1723,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 31
+            },
+            "25": {
+              "net": 34814.66,
+              "pf": 1.587,
+              "max_dd_dollars": 2027.88,
+              "n": 1723,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 31
+            },
+            "50": {
+              "net": 34814.66,
+              "pf": 1.587,
+              "max_dd_dollars": 2027.88,
+              "n": 1723,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 31
+            },
+            "100": {
+              "net": 34814.66,
+              "pf": 1.587,
+              "max_dd_dollars": 2027.88,
+              "n": 1723,
+              "taken_affected": 0,
+              "refused_affected": 141,
+              "refused_benign": 31
+            }
+          },
+          "selectivity": {
+            "refused_n": 141,
+            "refused_mean": 18.73,
+            "taken_n": 0,
+            "taken_mean": null
+          },
+          "break_even_vs_take_all": 37.25,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.85": {
+          "severity": {
+            "0": {
+              "net": 34902.6,
+              "pf": 1.578,
+              "max_dd_dollars": 2218.88,
+              "n": 1749,
+              "taken_affected": 15,
+              "refused_affected": 126,
+              "refused_benign": 20
+            },
+            "25": {
+              "net": 34527.6,
+              "pf": 1.569,
+              "max_dd_dollars": 2243.88,
+              "n": 1749,
+              "taken_affected": 15,
+              "refused_affected": 126,
+              "refused_benign": 20
+            },
+            "50": {
+              "net": 34152.6,
+              "pf": 1.56,
+              "max_dd_dollars": 2268.88,
+              "n": 1749,
+              "taken_affected": 15,
+              "refused_affected": 126,
+              "refused_benign": 20
+            },
+            "100": {
+              "net": 33402.6,
+              "pf": 1.542,
+              "max_dd_dollars": 2318.88,
+              "n": 1749,
+              "taken_affected": 15,
+              "refused_affected": 126,
+              "refused_benign": 20
+            }
+          },
+          "selectivity": {
+            "refused_n": 126,
+            "refused_mean": 24.31,
+            "taken_n": 15,
+            "taken_mean": -28.15
+          },
+          "break_even_vs_take_all": 40.98,
+          "break_even_vs_sizing": null
+        },
+        "k_breaker_0.90": {
+          "severity": {
+            "0": {
+              "net": 38117.51,
+              "pf": 1.589,
+              "max_dd_dollars": 1836.03,
+              "n": 1879,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 16
+            },
+            "25": {
+              "net": 34592.51,
+              "pf": 1.522,
+              "max_dd_dollars": 2011.03,
+              "n": 1879,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 16
+            },
+            "50": {
+              "net": 31067.51,
+              "pf": 1.456,
+              "max_dd_dollars": 2186.03,
+              "n": 1879,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 16
+            },
+            "100": {
+              "net": 24017.51,
+              "pf": 1.329,
+              "max_dd_dollars": 2709.72,
+              "n": 1879,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 16
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_1.5atr": {
+          "severity": {
+            "0": {
+              "net": 4225.76,
+              "pf": 1.103,
+              "max_dd_dollars": 3889.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "25": {
+              "net": 2400.76,
+              "pf": 1.057,
+              "max_dd_dollars": 4414.62,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "50": {
+              "net": 575.76,
+              "pf": 1.013,
+              "max_dd_dollars": 5178.22,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            },
+            "100": {
+              "net": -3074.24,
+              "pf": 0.933,
+              "max_dd_dollars": 7736.52,
+              "n": 955,
+              "taken_affected": 73,
+              "refused_affected": 68,
+              "refused_benign": 872
+            }
+          },
+          "selectivity": {
+            "refused_n": 68,
+            "refused_mean": 26.75,
+            "taken_n": 73,
+            "taken_mean": 11.26
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_2.5atr": {
+          "severity": {
+            "0": {
+              "net": 28477.87,
+              "pf": 1.462,
+              "max_dd_dollars": 1684.43,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "25": {
+              "net": 25227.87,
+              "pf": 1.399,
+              "max_dd_dollars": 1886.48,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "50": {
+              "net": 21977.87,
+              "pf": 1.338,
+              "max_dd_dollars": 2374.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            },
+            "100": {
+              "net": 15477.87,
+              "pf": 1.222,
+              "max_dd_dollars": 3674.86,
+              "n": 1700,
+              "taken_affected": 130,
+              "refused_affected": 11,
+              "refused_benign": 184
+            }
+          },
+          "selectivity": {
+            "refused_n": 11,
+            "refused_mean": 86.73,
+            "taken_n": 130,
+            "taken_mean": 12.98
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "risk_budget_3.5atr": {
+          "severity": {
+            "0": {
+              "net": 38592.39,
+              "pf": 1.598,
+              "max_dd_dollars": 1779.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "25": {
+              "net": 35117.39,
+              "pf": 1.532,
+              "max_dd_dollars": 1954.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "50": {
+              "net": 31642.39,
+              "pf": 1.465,
+              "max_dd_dollars": 2129.93,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            },
+            "100": {
+              "net": 24692.39,
+              "pf": 1.339,
+              "max_dd_dollars": 2770.03,
+              "n": 1868,
+              "taken_affected": 139,
+              "refused_affected": 2,
+              "refused_benign": 25
+            }
+          },
+          "selectivity": {
+            "refused_n": 2,
+            "refused_mean": 105.42,
+            "taken_n": 139,
+            "taken_mean": 17.48
+          },
+          "break_even_vs_take_all": null,
+          "break_even_vs_sizing": null
+        },
+        "feed_sized_0.25": {
+          "severity": {
+            "0": {
+              "net": 49898.0,
+              "pf": 2.036,
+              "max_dd_dollars": 858.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49119.87,
+              "pf": 2.014,
+              "max_dd_dollars": 889.68,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 48341.75,
+              "pf": 1.99,
+              "max_dd_dollars": 920.93,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 46785.5,
+              "pf": 1.938,
+              "max_dd_dollars": 983.43,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.50": {
+          "severity": {
+            "0": {
+              "net": 50748.87,
+              "pf": 2.033,
+              "max_dd_dollars": 841.88,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49192.62,
+              "pf": 1.99,
+              "max_dd_dollars": 887.48,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 47636.37,
+              "pf": 1.943,
+              "max_dd_dollars": 949.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 44523.87,
+              "pf": 1.847,
+              "max_dd_dollars": 1074.98,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        },
+        "feed_sized_0.75": {
+          "severity": {
+            "0": {
+              "net": 51599.75,
+              "pf": 2.031,
+              "max_dd_dollars": 858.26,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "25": {
+              "net": 49265.37,
+              "pf": 1.967,
+              "max_dd_dollars": 886.38,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "50": {
+              "net": 46931.0,
+              "pf": 1.9,
+              "max_dd_dollars": 979.02,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            },
+            "100": {
+              "net": 42262.25,
+              "pf": 1.765,
+              "max_dd_dollars": 1166.52,
+              "n": 1895,
+              "taken_affected": 141,
+              "refused_affected": 0,
+              "refused_benign": 0
+            }
+          },
+          "selectivity": {
+            "refused_n": 0,
+            "refused_mean": null,
+            "taken_n": 141,
+            "taken_mean": 18.73
+          },
+          "break_even_vs_take_all": 0.0,
+          "break_even_vs_sizing": 27.34
+        }
+      }
+    }
+  }
+}

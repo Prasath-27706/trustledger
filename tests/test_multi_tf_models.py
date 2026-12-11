@@ -8,11 +8,14 @@ import pytest
 from pathlib import Path
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
-REQUIRED_TF = ["1m", "5m", "15m", "1h", "4h", "1d"]
+REQUIRED_TF = ["1h", "4h", "xauusd_1h"]
+REQUIRED_INPUT_DIM = 19
+REQUIRED_HIDDEN_DIM = 64
+REQUIRED_NUM_CLASSES = 2
 
 
 class TestModelArtifacts:
-    """Verify all per-timeframe model files exist."""
+    """Verify currently deployed K=2 heads, not removed per-timeframe K=3 artifacts."""
 
     @pytest.mark.parametrize("tf_dir", REQUIRED_TF)
     def test_weights_exist(self, tf_dir):
@@ -27,102 +30,81 @@ class TestModelArtifacts:
         p = MODELS_DIR / tf_dir / "edl_weights_meta.json"
         assert p.exists()
         meta = json.loads(p.read_text())
-        assert meta["input_dim"] == 4
-        assert meta["hidden_dim"] == 64
-        assert meta["num_classes"] == 3
-        assert "best_val_acc" in meta
-        assert "vol_75th" in meta
+        assert meta["input_dim"] == REQUIRED_INPUT_DIM
+        assert meta["num_classes"] == REQUIRED_NUM_CLASSES
+        assert meta["label_names"] == ["NO_EXPANSION", "VOL_EXPANSION"]
+        assert "holdout_roc_auc" in meta
 
     @pytest.mark.parametrize("tf_dir", REQUIRED_TF)
     def test_weights_shapes(self, tf_dir):
         w = np.load(MODELS_DIR / tf_dir / "edl_weights.npz")
-        assert w["W1"].shape == (4, 64)
-        assert w["b1"].shape == (1, 64)
-        assert w["W2"].shape == (64, 64)
-        assert w["b2"].shape == (1, 64)
-        assert w["W3"].shape == (64, 3)
-        assert w["b3"].shape == (1, 3)
+        assert w["W1"].shape == (REQUIRED_INPUT_DIM, REQUIRED_HIDDEN_DIM)
+        assert w["b1"].shape == (1, REQUIRED_HIDDEN_DIM)
+        assert w["W2"].shape == (REQUIRED_HIDDEN_DIM, REQUIRED_HIDDEN_DIM)
+        assert w["b2"].shape == (1, REQUIRED_HIDDEN_DIM)
+        assert w["W3"].shape == (REQUIRED_HIDDEN_DIM, REQUIRED_NUM_CLASSES)
+        assert w["b3"].shape == (1, REQUIRED_NUM_CLASSES)
 
     @pytest.mark.parametrize("tf_dir", REQUIRED_TF)
     def test_norm_stats_shapes(self, tf_dir):
         n = np.load(MODELS_DIR / tf_dir / "edl_norm_stats.npz")
-        assert n["mu"].shape == (4,)
-        assert n["sigma"].shape == (4,)
+        assert n["mu"].shape == (REQUIRED_INPUT_DIM,)
+        assert n["sigma"].shape == (REQUIRED_INPUT_DIM,)
         assert np.all(n["sigma"] > 0)
 
-    @pytest.mark.parametrize("tf_dir", REQUIRED_TF)
-    def test_vol75_increases_with_tf(self, tf_dir):
-        meta = json.loads((MODELS_DIR / tf_dir / "edl_weights_meta.json").read_text())
-        assert meta["vol_75th"] > 0, f"vol75 should be >0 for {tf_dir}"
+
+def _synthetic_bars(n=100):
+    bars = []
+    price = 1.1
+    for i in range(n):
+        close = price + 0.0001 * i + 0.001 * np.sin(i / 5)
+        bars.append({
+            "timestamp": f"2024-01-01 {i % 24:02d}:00:00",
+            "open": close - 0.0001,
+            "high": close + 0.0002,
+            "low": close - 0.0002,
+            "close": close,
+            "volume": 100.0 + i,
+        })
+    return bars
 
 
 class TestInference:
-    """Test the MultiTimeframeEDL inference class."""
+    """Test currently deployed binary volatility-expansion inference."""
 
     def test_import(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        assert edl is not None
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        head = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert head is not None
 
-    def test_list_available(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        avail = edl.list_available()
-        assert "1m" in avail
-        assert "1D" in avail
+    def test_predict_returns_valid_binary_output(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead, extract_features_for_head
+        head = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert head is not None
+        features = extract_features_for_head(head, _synthetic_bars())
+        assert features is not None
+        assert features.shape == (head.input_dim,)
+        result = head.predict(features)
+        assert 0.0 <= result.u <= 1.0
+        assert 0.0 <= result.p_expand <= 1.0
+        assert result.expansion == (result.p_expand >= head.threshold)
 
-    def test_predict_returns_dict(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        result = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "1m")
-        assert result is not None
-        assert "predicted_regime" in result
-        assert "beliefs" in result
-        assert "epistemic_uncertainty_u" in result
-        assert "ood_score" in result
-        assert "distribution_status" in result
-
-    def test_regime_is_valid(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        result = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "1m")
-        assert result["predicted_regime"] in ("trending", "ranging", "high_volatility")
-
-    def test_beliefs_sum_to_one(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        result = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "1m")
-        total = sum(result["beliefs"].values())
-        assert abs(total - 1.0) < 0.01, f"Beliefs sum {total} != 1.0"
-
-    def test_ood_detection_extreme(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        # Extreme features that should be OOD
-        result = edl.predict_raw(1.0, 100.0, 0.5, 0.1, "1m")
-        assert result["distribution_status"] != "IN_DISTRIBUTION"
-
-    def test_per_tf_models_differ(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r1 = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "1m")
-        r4h = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "4H")
-        # They should potentially differ since models are different
-        assert r1 is not None and r4h is not None
+    def test_sensor_only_for_untrained_asset(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        assert BinaryExpansionHead.resolve("UNTRAINED", "1m") is None
 
     def test_unknown_tf_returns_none(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        result = edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "2H")
-        assert result is None
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        assert BinaryExpansionHead.resolve("EURUSD", "2H") is None
 
-    def test_reload_clears_cache(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        edl.predict_raw(0.00005, 23.0, 0.0002, 0.0001, "1m")
-        assert "1m" in edl._cache
-        edl.reload("1m")
-        assert "1m" not in edl._cache
+    def test_resolve_cache_reload(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        BinaryExpansionHead.clear_cache()
+        head = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert head is not None
+        BinaryExpansionHead.clear_cache()
+        reloaded = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert reloaded is not None
 
 
 class TestFeatureExtraction:
@@ -160,7 +142,7 @@ class TestBridgeTfMap:
         """The bridge source should map '1D' to D1."""
         bridge_path = Path(__file__).resolve().parent.parent / "bridge" / "mt5_bridge.py"
         src = bridge_path.read_text()
-        assert '"1D": mt5.TIMEFRAME_D1' in src
+        assert '"1D": getattr(mt5, "TIMEFRAME_D1", 16408),' in src
 
 
 class TestAPIMainImports:

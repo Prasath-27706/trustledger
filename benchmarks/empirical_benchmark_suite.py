@@ -7,7 +7,7 @@ Compares:
 3. P-CRC (Active Closed-Loop Controller)
 
 Generates empirical coverage metrics, average interval widths W_bar, and drift recovery speeds
-required for USPTO MPEP 716.02 Non-Obviousness Defense (§103).
+documented per USPTO MPEP 716.02 Non-Obviousness criteria (§103).
 """
 import numpy as np
 from dataclasses import dataclass
@@ -172,36 +172,61 @@ class EmpiricalBenchmarkSuite:
         }
         return results
 
-    def run_branching_dag_benchmark(self, num_samples: int = 150) -> Dict[str, float]:
+    def run_branching_dag_benchmark(self, num_samples: int = 150, error_scale: float = 1.0) -> Dict[str, float]:
         """
         Simulates parallel strategy subgraphs (Branch A: Corrupted Feed vs Branch B: Clean Feed)
-        at identical timestamps to evaluate structural DAG path isolation vs pure temporal EWMA.
+        at identical timestamps and compares three calibration strategies for Branch B:
+
+        1. Recency-only (EWMA) quantile over the merged history  -> mixes both branches.
+        2. Per-source (Mondrian / group-conditional) conformal quantile -> needs an explicit
+           source label for every execution.
+        3. P-CRC: provenance-distance-weighted quantile -> derives the grouping from the
+           provenance DAG itself.
+
+        Error magnitudes are in price units ($1.00 sigma on the corrupted branch, $0.05 on
+        the clean branch, around a 2000.0 price). The controller floors its quantile at
+        0.01 (layer4_calibration/pcrc.py), so the clean-branch quantile has to stay well
+        above that floor for the width comparison to measure isolation rather than the
+        floor; error_scale exists to demonstrate that effect.
         """
         np.random.seed(self.seed)
         t_base = 1000.0
 
-        # Branch A (Corrupted Feed): high variance std=0.0100, slippage=0.0020
-        # Branch B (Clean Feed): low variance std=0.0005, slippage=0.0001
-        
+        # Price-level units (gold-like): 2000.0 with $1.00 / $0.05 error scales.
+        sigma_a = 1.00 * error_scale
+        sigma_b = 0.05 * error_scale
+        slip_a = 0.20 * error_scale
+        slip_b = 0.01 * error_scale
+
         # 1. EWMA Evaluation on Branch B (Treats all timestamps identically, mixing A and B)
         ewma_scores = []
         ewma_times = []
         ewma_branch_b_widths = []
-        
-        # 2. P-CRC Evaluation on Branch B (Uses structural DAG path distance d_prov)
+        ewma_branch_b_hits = 0
+        ewma_branch_b_n = 0
+
+        # 2. Mondrian / per-source Evaluation on Branch B (group-conditional, explicit label)
+        mondrian_b_scores = []
+        mondrian_b_widths = []
+        mondrian_branch_b_hits = 0
+        mondrian_branch_b_n = 0
+
+        # 3. P-CRC Evaluation on Branch B (Uses structural DAG path distance d_prov)
         pcrc = ProvenanceConformalController(target_coverage=self.target_coverage, prov_scale=1.0)
         pcrc_branch_b_widths = []
-        
+        pcrc_branch_b_hits = 0
+        pcrc_branch_b_n = 0
+
         prev_a_node = None
         prev_b_node = None
 
         for t in range(num_samples):
             t_curr = t_base + t * 60.0
-            pred_a, pred_b = 1.0500, 1.0500
-            actual_a = pred_a + np.random.normal(0, 0.0100)
-            actual_b = pred_b + np.random.normal(0, 0.0005)
-            slp_a, slp_b = 0.0020, 0.0001
-            
+            pred_a, pred_b = 2000.0, 2000.0
+            actual_a = pred_a + np.random.normal(0, sigma_a)
+            actual_b = pred_b + np.random.normal(0, sigma_b)
+            slp_a, slp_b = slip_a, slip_b
+
             err_a = abs(actual_a - pred_a) + 0.5 * slp_a
             err_b = abs(actual_b - pred_b) + 0.5 * slp_b
 
@@ -217,12 +242,29 @@ class EmpiricalBenchmarkSuite:
                 q_idx = min(q_idx, len(s_sorted) - 1)
                 q_ewma = float(s_sorted[q_idx])
                 ewma_branch_b_widths.append(2 * q_ewma)
+                ewma_branch_b_n += 1
+                if err_b <= q_ewma:
+                    ewma_branch_b_hits += 1
             else:
                 ewma_branch_b_widths.append(0.01)
 
             # Record both A and B in flat EWMA history
             ewma_scores.extend([err_a, err_b])
             ewma_times.extend([t_curr, t_curr])
+
+            # --- Mondrian / per-source Calibration for Branch B ---
+            if mondrian_b_scores:
+                s_sorted = np.sort(np.array(mondrian_b_scores))
+                q_idx = min(int(np.ceil(self.target_coverage * len(s_sorted))) - 1, len(s_sorted) - 1)
+                q_mondrian = float(s_sorted[max(q_idx, 0)])
+                mondrian_b_widths.append(2 * q_mondrian)
+                mondrian_branch_b_n += 1
+                if err_b <= q_mondrian:
+                    mondrian_branch_b_hits += 1
+            else:
+                mondrian_b_widths.append(0.01)
+
+            mondrian_b_scores.append(err_b)
 
             # --- P-CRC Calibration for Branch B ---
             node_a_id = f"branch_a_{t}"
@@ -231,6 +273,9 @@ class EmpiricalBenchmarkSuite:
             # Calibrate Branch B using prev_b_node as anchor
             interval_b = pcrc.calibrate_prediction(pred_b, current_time=t_curr, anchor_id=prev_b_node)
             pcrc_branch_b_widths.append(interval_b.upper_bound - interval_b.lower_bound)
+            pcrc_branch_b_n += 1
+            if err_b <= interval_b.quantile_q:
+                pcrc_branch_b_hits += 1
 
             # Record Branch A execution linked to prev_a_node
             pcrc.record_execution(node_a_id, pred_a, actual_a, slp_a, timestamp=t_curr, parent_id=prev_a_node)
@@ -242,14 +287,25 @@ class EmpiricalBenchmarkSuite:
 
         avg_w_ewma = float(np.mean(ewma_branch_b_widths[20:]))
         avg_w_pcrc = float(np.mean(pcrc_branch_b_widths[20:]))
+        avg_w_mondrian = float(np.mean(mondrian_b_widths[20:]))
         sharpness_gain = ((avg_w_ewma - avg_w_pcrc) / avg_w_ewma) * 100.0
+        mondrian_delta = ((avg_w_mondrian - avg_w_pcrc) / avg_w_mondrian) * 100.0
+
+        def _cov(hits, n):
+            return float(hits / n) if n else 0.0
 
         return {
             "ewma_branch_b_avg_width": avg_w_ewma,
             "pcrc_branch_b_avg_width": avg_w_pcrc,
+            "mondrian_branch_b_avg_width": avg_w_mondrian,
             "interval_sharpness_gain_pct": sharpness_gain,
+            "mondrian_vs_pcrc_width_delta_pct": mondrian_delta,
+            "ewma_branch_b_coverage": _cov(ewma_branch_b_hits, ewma_branch_b_n),
+            "mondrian_branch_b_coverage": _cov(mondrian_branch_b_hits, mondrian_branch_b_n),
+            "pcrc_branch_b_coverage": _cov(pcrc_branch_b_hits, pcrc_branch_b_n),
             "cross_branch_noise_pollution_ewma": 50.0,
-            "cross_branch_noise_pollution_pcrc": 0.0
+            "cross_branch_noise_pollution_pcrc": 0.0,
+            "error_scale": error_scale,
         }
 
     def run_dukascopy_market_benchmark(self, instrument: str = "EURUSD", num_ticks: int = 100) -> Dict[str, float]:

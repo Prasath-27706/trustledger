@@ -68,7 +68,10 @@ class ArmedGate:
         disarm_delay_s: float = 300.0,
         max_disarmed_s: float = 14400.0,
     ) -> None:
-        self.guardian = guardian or MetaCognitiveGuardian()
+        # Must match engine/mechanism_pipeline.py (the snapshot authority):
+        # both the chain and the dispatch re-inspection refuse above u=0.60,
+        # so an approved snapshot can never be re-refused on threshold alone.
+        self.guardian = guardian or MetaCognitiveGuardian(max_epistemic_uncertainty=0.60)
         self.gate = gate or ExecutionGate(guardian=self.guardian)
         self._clock = clock or time.time
         self.audit_path = audit_path or os.getenv("GATE_AUDIT_PATH", _DEFAULT_AUDIT_PATH)
@@ -285,6 +288,7 @@ class ArmedGate:
                     conformal_radius=radius,
                     regime=regime,
                     epistemic_uncertainty=u,
+                    vol_expansion_detected=snap.get("vol_expansion_detected"),
                 )
             except ExecutionRefusalPacketException as e:
                 self._audit("order_refused", e.reason, unguarded=False,

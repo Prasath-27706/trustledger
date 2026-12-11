@@ -12,8 +12,24 @@ scikit-learn>=1.5
 hmmlearn>=0.3
 scipy>=1.13
 
-# Execution/backtesting core (Layers 0-2)
-nautilus_trader>=1.190.0
+# Training-only, NOT required to run, verify, or backtest:
+#   pip install torch
+# Used by layer3_regime/edl_pytorch_trainer.py and scripts/train_*.py to retrain the
+# EDL heads. The deployed weights in models/ are loaded with numpy, so inference,
+# the benchmark, and verify_all.py never import torch.
+
+# Live market data / cTrader FIX + Open API
+httpx>=0.27
+requests>=2.32
+python-dotenv>=1.0
+websockets>=12
+
+# Windows-only MT5 bridge dependency (optional on Linux)
+MetaTrader5>=5.0.45; sys_platform == "win32"
+
+# Data tooling used by historical/live pipelines
+pyarrow>=16.0
+matplotlib>=3.8
 
 # Dev / testing
 pytest>=8.2

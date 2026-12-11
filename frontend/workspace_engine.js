@@ -19,17 +19,30 @@ const LAYOUT_MODES = {
     quad: { rows: 2, cols: 2, label: 'Quad Grid' }
 };
 
+const _sanitizeCryptoSymbol = (s) => {
+    if (!s) return 'BTCUSDT';
+    const str = String(s).toUpperCase().trim();
+    if (str.includes('BTC') && (str.endsWith('.M') || str.endsWith('.STD') || str === 'BTCUSD')) return 'BTCUSDT';
+    if (str.includes('ETH') && (str.endsWith('.M') || str.endsWith('.STD') || str === 'ETHUSD')) return 'ETHUSDT';
+    if (str.includes('SOL') && (str.endsWith('.M') || str.endsWith('.STD') || str === 'SOLUSD')) return 'SOLUSDT';
+    if (str.includes('XRP') && (str.endsWith('.M') || str.endsWith('.STD') || str === 'XRPUSD')) return 'XRPUSDT';
+    if (str.includes('DOGE') && (str.endsWith('.M') || str.endsWith('.STD') || str === 'DOGEUSD')) return 'DOGEUSDT';
+    return s;
+};
+
 // --- Pane State ---
 class PaneState {
     constructor(id, row, col) {
         this.id = id;
         this.symbol = DEFAULT_SYMBOL;
+        this.symbol = 'BTCUSDT';
         this.timeframe = DEFAULT_TIMEFRAME;
         this.chartType = 'candles';
         const savedSym = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_symbol') : null;
         const savedTf = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_timeframe') : null;
         const savedType = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_chart_type') : null;
         this.symbol = savedSym || DEFAULT_SYMBOL;
+        this.symbol = _sanitizeCryptoSymbol(savedSym || 'BTCUSDT');
         this.timeframe = savedTf || DEFAULT_TIMEFRAME;
         this.chartType = savedType || 'candles';
         this.indicators = [];
@@ -145,10 +158,12 @@ class Workspace {
     deserialize(data) {
         this.id = data.id || this.id;
         this.name = data.name || 'Untitled';
+        this.name = _sanitizeCryptoSymbol(data.name || 'Untitled');
         this.layoutMode = data.layoutMode || 'single';
         this.panes = (data.panes || []).map(pd => {
             const p = new PaneState(pd.id, pd.position?.row || 0, pd.position?.col || 0);
             p.deserialize(pd);
+            p.symbol = _sanitizeCryptoSymbol(p.symbol);
             return p;
         });
         if (this.panes.length === 0) {
@@ -471,12 +486,12 @@ class WorkspaceUIBridge {
             tab.setAttribute('data-workspace-id', w.id);
 
             const mainPane = w.panes && w.panes[0] ? w.panes[0] : null;
-            let sym = (mainPane && mainPane.symbol) ? mainPane.symbol : (w.name || 'EURUSD');
+            let sym = _sanitizeCryptoSymbol((mainPane && mainPane.symbol) ? mainPane.symbol : (w.name || 'BTCUSDT'));
 
             // If this tab is currently active and the chart instance has a symbol, ensure perfect sync
             const chart = window.orderFlowChartInstance;
             if (isActive && chart && chart.symbol) {
-                sym = chart.symbol;
+                sym = _sanitizeCryptoSymbol(chart.symbol);
                 if (mainPane) mainPane.symbol = sym;
                 w.name = sym;
             }
@@ -527,7 +542,7 @@ class WorkspaceUIBridge {
                     this.manager.switchWorkspace(w.id);
                 }
                 const activePane = w.panes && w.panes[0] ? w.panes[0] : null;
-                const targetSym = (activePane && activePane.symbol) ? activePane.symbol : (w.name || 'EURUSD');
+                const targetSym = _sanitizeCryptoSymbol((activePane && activePane.symbol) ? activePane.symbol : (w.name || 'BTCUSDT'));
                 if (typeof localStorage !== 'undefined') {
                     try { localStorage.setItem('trustledger_active_symbol', targetSym); } catch (e) {}
                 }
@@ -556,7 +571,7 @@ class WorkspaceUIBridge {
         addBtn.textContent = '+';
         addBtn.title = 'New Asset Tab';
         addBtn.addEventListener('click', () => {
-            const availableSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'SPX500', 'NAS100', 'AUDUSD', 'USDCAD'];
+            const availableSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'SPX500', 'NAS100', 'AUDUSD', 'USDCAD'];
             const existingSyms = this.manager.workspaces.map(w => w.panes[0]?.symbol || w.name);
             const nextSym = availableSymbols.find(s => !existingSyms.includes(s)) || `EURUSD`;
             const newWs = this.manager.createWorkspace(nextSym, nextSym);

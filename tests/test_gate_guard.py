@@ -273,3 +273,59 @@ def test_dispatch_error_is_refusal_never_partial(tmp_path):
     assert res["status"] == "refused"
     assert res["reason"] == "DISPATCH_ERROR"
     assert "bridge down" in res.get("detail", "")
+
+
+# ---------------------------------------------------------------------------
+# vol_expansion_detected forwarding (journal §15 claim — was never wired)
+# ---------------------------------------------------------------------------
+def test_order_refused_on_missing_vol_expansion(tmp_path):
+    gate, _, _ = make_gate(tmp_path)
+    gate.submit_snapshot(nominal_snapshot(vol_expansion_detected=False))
+    sent = []
+    res = gate.order(req(), send_fn=lambda: sent.append(1))
+    assert res["status"] == "refused"
+    assert res["reason"] == "LOW_VOLATILITY_EXPANSION"
+    assert len(sent) == 0
+
+
+def test_order_dispatches_when_vol_expansion_detected(tmp_path):
+    gate, _, _ = make_gate(tmp_path)
+    gate.submit_snapshot(nominal_snapshot(vol_expansion_detected=True))
+    sent = []
+    res = gate.order(req(), send_fn=lambda: sent.append(1))
+    assert res["status"] == "success"
+    assert len(sent) == 1
+
+
+def test_absent_vol_expansion_field_does_not_refuse(tmp_path):
+    # None (field not provided) must NOT trigger the False-branch hard rule.
+    gate, _, _ = make_gate(tmp_path)
+    gate.submit_snapshot(nominal_snapshot())
+    sent = []
+    res = gate.order(req(), send_fn=lambda: sent.append(1))
+    assert res["status"] == "success"
+    assert len(sent) == 1
+
+
+# ---------------------------------------------------------------------------
+# Threshold parity: dispatch gates share the snapshot authority's u=0.60
+# ---------------------------------------------------------------------------
+def test_dispatch_guardian_matches_chain_threshold():
+    from engine.mechanism_pipeline import MechanismChain
+    from layer0_execution.execution_gate import ExecutionGate
+
+    chain_u = MechanismChain().guardian.max_epistemic_uncertainty
+    gate_u = ExecutionGate().guardian.max_epistemic_uncertainty
+    armed_u = ArmedGate().guardian.max_epistemic_uncertainty
+    assert chain_u == gate_u == armed_u == 0.60
+
+
+def test_nominal_band_snapshot_not_re_refused_on_threshold(tmp_path):
+    # u = 0.55 is approved by the chain (threshold 0.60). The dispatch
+    # re-inspection must not disagree and refuse HIGH_EPISTEMIC_UNCERTAINTY.
+    gate, _, _ = make_gate(tmp_path)
+    gate.submit_snapshot(nominal_snapshot(epistemic_uncertainty=0.55))
+    sent = []
+    res = gate.order(req(), send_fn=lambda: sent.append(1))
+    assert res["status"] == "success"
+    assert len(sent) == 1

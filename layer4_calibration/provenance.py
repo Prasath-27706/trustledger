@@ -55,10 +55,41 @@ class ProvenanceGraphState:
     def get_node(self, node_id: str) -> Optional[ProvenanceNode]:
         return self._nodes.get(node_id)
 
-    def compute_path_distance(self, start_id: str, target_id: str) -> float:
+    def remove_node(self, node_id: str) -> bool:
+        """Drop a node and every edge incident to it (O(deg) per endpoint).
+
+        Used by retention: the P-CRC keeps a bounded window of settled outcomes,
+        so the oldest node must leave the graph without a full rebuild. Retained
+        nodes keep their remaining edges; the oldest survivor simply loses its
+        parent, which the decay kernel already treats as a shorter path.
+        """
+        if node_id not in self._nodes:
+            return False
+        del self._nodes[node_id]
+        outgoing = self._adjacency.pop(node_id, [])
+        incoming = self._reverse_adj.pop(node_id, [])
+        for edge in outgoing:
+            peers = self._reverse_adj.get(edge.target_id)
+            if peers is not None:
+                self._reverse_adj[edge.target_id] = [
+                    e for e in peers if e.source_id != node_id]
+        for edge in incoming:
+            peers = self._adjacency.get(edge.source_id)
+            if peers is not None:
+                self._adjacency[edge.source_id] = [
+                    e for e in peers if e.target_id != node_id]
+        return True
+
+    def compute_path_distance(self, start_id: str, target_id: str, max_depth: Optional[int] = None) -> float:
         """
         Computes the structural provenance path distance d_prov(start_id, target_id)
         using graph shortest path weighted by edge costs and temporal distance.
+
+        max_depth bounds the BFS radius. Callers that only care about distances whose
+        decay weight is above their skip threshold can pass a bound, turning an
+        O(|V|) traversal per record into an O(max_depth) one. Distances beyond the
+        bound return the disjoint-component penalty, which decays to the same
+        negligible weight the caller would have skipped anyway.
         """
         if start_id == target_id:
             return 0.0
@@ -80,9 +111,13 @@ class ProvenanceGraphState:
         while queue:
             curr_id, hops = queue.pop(0)
             if curr_id == target_id:
-                min_hops = min(min_hops, hops)
+                # FIFO order guarantees the first pop of the target is the shortest path.
+                min_hops = hops
+                break
+
+            if max_depth is not None and hops >= max_depth:
                 continue
-            
+
             if curr_id not in visited:
                 visited.add(curr_id)
                 for edge in self._adjacency.get(curr_id, []):
@@ -98,7 +133,7 @@ class ProvenanceGraphState:
 
         return float(min_hops) + 0.1 * temporal_cost
 
-    def get_provenance_decay_weight(self, source_id: str, current_time: float, anchor_id: Optional[str] = None, kernel_scale: float = 1.0) -> float:
+    def get_provenance_decay_weight(self, source_id: str, current_time: float, anchor_id: Optional[str] = None, kernel_scale: float = 1.0, max_depth: Optional[int] = None) -> float:
         """
         Computes structural provenance decay kernel w_i = exp(-d_prov / kernel_scale).
         Traverses DAG edges to compute structural distance d_prov(source_id, anchor_id).
@@ -108,7 +143,7 @@ class ProvenanceGraphState:
             return 0.0
 
         if anchor_id and anchor_id in self._nodes:
-            d_prov = self.compute_path_distance(source_id, anchor_id)
+            d_prov = self.compute_path_distance(source_id, anchor_id, max_depth=max_depth)
         else:
             d_prov = abs(current_time - node.timestamp) / 3600.0 + node.depth * 0.5
 

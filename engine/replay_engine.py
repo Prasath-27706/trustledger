@@ -17,6 +17,7 @@ Rules enforced here (single enforcement point, nowhere else):
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -38,11 +39,20 @@ class Position:
     __slots__ = (
         "ticket", "side", "size", "entry_price", "entry_time",
         "entry_bar_idx", "tp_price", "sl_price", "symbol",
+        # Mechanism snapshot captured on the DECISION bar (the bar whose
+        # size_scale was applied), never the bar the exchange happened on.
+        "regime_at_entry", "uncertainty_at_entry", "m_t_at_entry",
+        "meta_features_at_entry", "risk_ucb_at_entry",
     )
 
     def __init__(self, ticket: int, side: str, size: float, entry_price: float,
                  entry_time: str, entry_bar_idx: int, symbol: str,
-                 tp_price: Optional[float] = None, sl_price: Optional[float] = None):
+                 tp_price: Optional[float] = None, sl_price: Optional[float] = None,
+                 regime_at_entry: Optional[str] = None,
+                 uncertainty_at_entry: Optional[float] = None,
+                 m_t_at_entry: Optional[float] = None,
+                 meta_features_at_entry: Optional[List[float]] = None,
+                 risk_ucb_at_entry: Optional[float] = None):
         self.ticket = ticket
         self.side = side
         self.size = size
@@ -52,6 +62,11 @@ class Position:
         self.tp_price = tp_price
         self.sl_price = sl_price
         self.symbol = symbol
+        self.regime_at_entry = regime_at_entry
+        self.uncertainty_at_entry = uncertainty_at_entry
+        self.m_t_at_entry = m_t_at_entry
+        self.meta_features_at_entry = list(meta_features_at_entry) if meta_features_at_entry is not None else None
+        self.risk_ucb_at_entry = risk_ucb_at_entry
 
     def as_dict(self) -> Dict:
         return {
@@ -60,6 +75,10 @@ class Position:
             "entry_time": self.entry_time,
             "entry_bar_idx": self.entry_bar_idx, "tp_price": self.tp_price,
             "sl_price": self.sl_price, "symbol": self.symbol,
+            "regime_at_entry": self.regime_at_entry,
+            "uncertainty_at_entry": self.uncertainty_at_entry,
+            "m_t_at_entry": self.m_t_at_entry,
+            "risk_ucb_at_entry": self.risk_ucb_at_entry,
         }
 
 
@@ -69,12 +88,14 @@ class ClosedTrade:
         "ticket", "side", "size", "symbol", "entry_price", "entry_time",
         "entry_bar_idx", "exit_price", "exit_time", "exit_bar_idx", "pnl",
         "exit_reason", "regime_at_entry", "uncertainty_at_entry", "m_t_at_entry",
+        "meta_features_at_entry", "risk_ucb_at_entry",
     )
 
     def __init__(self, ticket, side, size, symbol, entry_price, entry_time,
                  entry_bar_idx, exit_price, exit_time, exit_bar_idx, pnl,
                  exit_reason, regime_at_entry=None, uncertainty_at_entry=None,
-                 m_t_at_entry=None):
+                 m_t_at_entry=None, meta_features_at_entry=None,
+                 risk_ucb_at_entry=None):
         self.ticket = ticket
         self.side = side
         self.size = size
@@ -90,6 +111,8 @@ class ClosedTrade:
         self.regime_at_entry = regime_at_entry
         self.uncertainty_at_entry = uncertainty_at_entry
         self.m_t_at_entry = m_t_at_entry
+        self.meta_features_at_entry = list(meta_features_at_entry) if meta_features_at_entry is not None else None
+        self.risk_ucb_at_entry = risk_ucb_at_entry
 
     def as_dict(self) -> Dict:
         return {
@@ -101,18 +124,26 @@ class ClosedTrade:
             "exit_reason": self.exit_reason, "regime_at_entry": self.regime_at_entry,
             "uncertainty_at_entry": self.uncertainty_at_entry,
             "m_t_at_entry": self.m_t_at_entry,
+            "risk_ucb_at_entry": self.risk_ucb_at_entry,
         }
 
 
 class PendingOrder:
     """A pending limit/stop order that opens a position when price reaches it."""
     __slots__ = ("ticket", "kind", "size", "level", "sl_price", "tp_price",
-                  "symbol", "placed_bar_idx", "placed_time")
+                 "symbol", "placed_bar_idx", "placed_time",
+                 "regime_at_entry", "uncertainty_at_entry", "m_t_at_entry",
+                 "meta_features_at_entry", "risk_ucb_at_entry")
 
     def __init__(self, ticket: int, kind: PendingKind, size: float, level: float,
                  symbol: str, placed_time: str, placed_bar_idx: int,
                  sl_price: Optional[float] = None,
-                 tp_price: Optional[float] = None):
+                 tp_price: Optional[float] = None,
+                 regime_at_entry: Optional[str] = None,
+                 uncertainty_at_entry: Optional[float] = None,
+                 m_t_at_entry: Optional[float] = None,
+                 meta_features_at_entry: Optional[List[float]] = None,
+                 risk_ucb_at_entry: Optional[float] = None):
         self.ticket = ticket
         self.kind = kind
         self.size = size
@@ -122,6 +153,14 @@ class PendingOrder:
         self.placed_bar_idx = placed_bar_idx
         self.sl_price = sl_price
         self.tp_price = tp_price
+        # The decision bar's snapshot travel with the order: a pending order
+        # may fill many bars after placement, and the fill bar's uncertainty is
+        # not the label its size was chosen from.
+        self.regime_at_entry = regime_at_entry
+        self.uncertainty_at_entry = uncertainty_at_entry
+        self.m_t_at_entry = m_t_at_entry
+        self.meta_features_at_entry = list(meta_features_at_entry) if meta_features_at_entry is not None else None
+        self.risk_ucb_at_entry = risk_ucb_at_entry
 
     @property
     def side(self) -> str:
@@ -133,6 +172,10 @@ class PendingOrder:
             "size": self.size, "level": self.level, "symbol": self.symbol,
             "placed_time": self.placed_time, "placed_bar_idx": self.placed_bar_idx,
             "sl_price": self.sl_price, "tp_price": self.tp_price,
+            "regime_at_entry": self.regime_at_entry,
+            "uncertainty_at_entry": self.uncertainty_at_entry,
+            "m_t_at_entry": self.m_t_at_entry,
+            "risk_ucb_at_entry": self.risk_ucb_at_entry,
         }
 
     def brief_side(self) -> str:
@@ -197,6 +240,7 @@ class ReplayEngine:
         pipeline_enabled: bool = True,
         fill_mode: FillMode = "intrabar",
         account_config: Optional[AccountConfig] = None,
+        timeframe: str = "1m",
     ) -> None:
         self.data = data
         self.state = state
@@ -211,25 +255,24 @@ class ReplayEngine:
         symbol = data[0].symbol if data else "EURUSD.m"
         self.account = account_config or AccountConfig(symbol=symbol)
 
-        # Layer 3 — Dirichlet Evidential Deep Learning (EDL) network
-        # for regime classification and epistemic uncertainty (u).
+        # Layer 3 — binary volatility-expansion head (K=2) for the heuristic
+        # fallback path; None => sensor-only fallback. The archived 3-class net
+        # is deliberately never loaded on execution paths.
+        self.timeframe = timeframe
         self._edl_nn = None
         if pipeline_enabled:
-            try:
-                from layer3_regime.evidential_edl import DirichletEvidentialNN
-                self._edl_nn = DirichletEvidentialNN(num_classes=3)
-            except Exception:
-                self._edl_nn = None
+            from layer3_regime.binary_edl import BinaryExpansionHead
+            self._edl_nn = BinaryExpansionHead.resolve(symbol, timeframe)
 
-        # Full patent-chain mechanism evaluator (EDL -> R-EECR -> P-CRC ->
-        # Guardian). When pipeline_enabled, this REPLACES the heuristic
-        # uncertainty/M_t path with the real chain; gate_approved, m_t and the
-        # extended snapshot all come from MechanismChain.evaluate().
+        # Full patent-chain mechanism evaluator (binary head + rule regime ->
+        # R-EECR -> P-CRC -> Guardian). When pipeline_enabled, this REPLACES
+        # the heuristic uncertainty/M_t path with the real chain; gate_approved,
+        # m_t and the extended snapshot all come from MechanismChain.evaluate().
         self.mechanism_chain = None
         if pipeline_enabled:
             try:
                 from engine.mechanism_pipeline import MechanismChain
-                self.mechanism_chain = MechanismChain(symbol=symbol)
+                self.mechanism_chain = MechanismChain(symbol=symbol, timeframe=timeframe)
             except Exception:
                 self.mechanism_chain = None
 
@@ -298,13 +341,16 @@ class ReplayEngine:
             m_t = mechanism["m_t"]
             gate_approved = mechanism["gate_approved"]
         else:
+            # Sensor-only fallback: regime already came from the rule classifier
+            # above; u comes from the binary head when one exists for this
+            # symbol/timeframe, else from the calibration-engine estimate.
             if self._edl_nn is not None:
                 try:
-                    from layer3_regime.classifier import RegimeFeatures
-                    features = self.regime_classifier._features_for(bar)
-                    edl_out = self._edl_nn.predict(features)
-                    regime = edl_out.predicted_regime
-                    uncertainty = edl_out.epistemic_uncertainty_u
+                    from layer3_regime.binary_edl import extract_features_for_head
+                    seg = self.data[max(0, idx - 299): idx + 1]
+                    feat = extract_features_for_head(self._edl_nn, seg)
+                    if feat is not None:
+                        uncertainty = self._edl_nn.predict(feat).u
                 except Exception:
                     uncertainty = None
             if uncertainty is None:
@@ -316,9 +362,11 @@ class ReplayEngine:
             gate_approved = self._gate_from(uncertainty, m_t)
 
         # Auto-exit TP/SL + trigger pending orders on the newly revealed bar
-        # (the bar is fully known, so this is not look-ahead).
+        # (the bar is fully known, so this is not look-ahead). The pending FILL
+        # check must see THIS bar's gate verdict (local `gate_approved`) — the
+        # state copy is only written further below.
         self._check_tp_sl(bar, idx)
-        self._check_pending(bar, idx)
+        self._check_pending(bar, idx, gate_approved=gate_approved)
         self._check_shadow_positions(bar, idx)
 
         self._last_snapshot = {
@@ -546,26 +594,45 @@ class ReplayEngine:
         # while staying O(SETTLE_WINDOW) instead of O(len(prefix))).
         if self.pipeline_enabled and self.mechanism_chain is not None:
             from layer3_regime.classifier import Regime
-            from engine.mechanism_pipeline import SETTLE_WINDOW
-            tail = prefix[-SETTLE_WINDOW - 1:]
+            from engine.mechanism_pipeline import REBUILD_TAIL_BARS
+            tail = prefix[-REBUILD_TAIL_BARS:]
             self.mechanism_chain.rebuild(
                 tail,
                 spread=self.account.spread,
                 cumulative_base=max(0, len(prefix) - len(tail)),
+                # Sizing & online meta are fitted on realised trade outcomes, so
+                # the rebuild must replay the outcomes already realised up to
+                # this bar (strictly keyed on entry-bar features/risk). Without
+                # this the ladder restarts cold after a seek and re-runs diverge.
+                trade_outcomes=[
+                    (
+                        float(t.uncertainty_at_entry) if t.uncertainty_at_entry is not None else None,
+                        t.pnl <= 0.0,
+                        t.meta_features_at_entry,
+                        t.risk_ucb_at_entry,
+                    )
+                    for t in self.closed_trades
+                    if t.exit_bar_idx is not None and t.exit_bar_idx <= idx
+                    and (
+                        t.uncertainty_at_entry is not None
+                        or t.meta_features_at_entry is not None
+                        or t.risk_ucb_at_entry is not None
+                    )
+                ],
             )
             mechanism = self.mechanism_chain.last_snapshot
             if mechanism:
                 regime = Regime(mechanism["regime"])
                 uncertainty = mechanism["epistemic_u"]
                 m_t = mechanism["m_t"]
-        # Use EDL for regime + uncertainty when available (heuristic path).
+        # Use binary EDL uncertainty when available (heuristic fallback path).
         if self._edl_nn is not None and mechanism is None:
             try:
-                from layer3_regime.classifier import RegimeFeatures
-                features = self.regime_classifier._features_for(bar)
-                edl_out = self._edl_nn.predict(features)
-                regime = edl_out.predicted_regime
-                uncertainty = edl_out.epistemic_uncertainty_u
+                from layer3_regime.binary_edl import extract_features_for_head
+                seg = self.data[max(0, idx - 299): idx + 1]
+                feat = extract_features_for_head(self._edl_nn, seg)
+                if feat is not None:
+                    uncertainty = self._edl_nn.predict(feat).u
             except Exception:
                 pass
         gate_approved = mechanism["gate_approved"] if mechanism else self._gate_from(uncertainty, m_t)
@@ -589,26 +656,15 @@ class ReplayEngine:
         """One-pass classifier rebuild; returns the regime for every bar.
 
         This is the ONLY place a full classifier reset happens (jump_to).
-        Uses EDL network when available, falls back to rule-based classifier."""
+        Uses the rule-based classifier directly (BinaryExpansionHead is a
+        scalar volatility-expansion / epistemic-uncertainty head, not a 3-class
+        regime classifier).
+        """
         self.regime_classifier.rebuild_up_to(bars)
-        if self._edl_nn is not None:
-            # Rebuild regime sequence using EDL network
-            from layer3_regime.classifier import RegimeFeatures
-            regimes = []
-            for b in bars:
-                try:
-                    features = self.regime_classifier._features_for(b)
-                    edl_out = self._edl_nn.predict(features)
-                    regimes.append(edl_out.predicted_regime)
-                except Exception:
-                    regimes.append(self.regime_classifier.current_regime())
-            self.regime_classifier._regime_sequence = regimes
-            return regimes
         seq = getattr(self.regime_classifier, "regime_sequence", None)
         if seq:
             return seq()
         # Fallback: replay without the sequence hook.
-        from layer3_regime.classifier import Regime
         regimes = []
         for b in bars:
             r = self.regime_classifier.update_incremental(b)
@@ -638,18 +694,36 @@ class ReplayEngine:
     # ------------------------------------------------------------------
     # Orders (single fill path -> simulate_fill)
     # ------------------------------------------------------------------
+    def _size_scale(self) -> float:
+        """Mechanism-chain dynamic sizing scale for the current bar (1.0 when
+        the pipeline is off or the snapshot carries no size_scale)."""
+        if not self.pipeline_enabled:
+            return 1.0
+        snap = self._last_snapshot or {}
+        scale = snap.get("size_scale")
+        return float(scale) if scale is not None else 1.0
+
     def place_order(self, order: Order) -> Tuple[Optional[Fill], str]:
         """Place a market order; fills against the NEXT bar's open.
 
         Returns (Fill, "") on success, or (None, reason) if it cannot fill now
         (gate blocked, no next bar, invalid side).
         """
+        scale = self._size_scale()
         if self.pipeline_enabled and not self.state.gate_approved:
             self.register_blocked_order(
                 order.side, order.size, order.symbol,
                 tp_price=order.tp_price, sl_price=order.sl_price,
             )
             return None, "GATE_BLOCKED"
+        if self.pipeline_enabled and scale <= 0.0:
+            self.register_blocked_order(
+                order.side, order.size, order.symbol,
+                tp_price=order.tp_price, sl_price=order.sl_price,
+            )
+            return None, "GATE_BLOCKED"
+        if scale != 1.0 and order.size > 0:
+            order = replace(order, size=max(0.01, round(order.size * scale, 2)))
         next_bar = self.peek_next_bar()
         if next_bar is None:
             return None, "NO_NEXT_BAR"
@@ -659,6 +733,11 @@ class ReplayEngine:
         fill = simulate_fill(order, next_bar, self.slippage_model,
                              spread_price=self.account.spread)
 
+        # Snapshot of the DECISION bar: the same `_last_snapshot` the size was
+        # scaled from, not the fill bar's (which is not known when the size is
+        # chosen). Stored on the position so close_position() cannot confuse it
+        # with whichever bar happens to be current at exit.
+        snap = self._last_snapshot or {}
         pos = Position(
             ticket=self._ticket_counter,
             side=order.side,
@@ -669,6 +748,11 @@ class ReplayEngine:
             symbol=next_bar.symbol,
             tp_price=order.tp_price,
             sl_price=order.sl_price,
+            regime_at_entry=snap.get("regime"),
+            uncertainty_at_entry=snap.get("epistemic_u"),
+            m_t_at_entry=snap.get("m_t"),
+            meta_features_at_entry=snap.get("meta_features"),
+            risk_ucb_at_entry=snap.get("meta_risk_ucb"),
         )
         self._ticket_counter += 1
         self.positions.append(pos)
@@ -693,11 +777,17 @@ class ReplayEngine:
         open (next_open mode)."""
         if self.pipeline_enabled and not self.state.gate_approved:
             return None
+        scale = self._size_scale()
+        if self.pipeline_enabled and scale <= 0.0:
+            return None
+        if scale != 1.0 and size > 0:
+            size = max(0.01, round(size * scale, 2))
         if size <= 0:
             return None
         bar = self.state.current_bar
         if bar is None:
             return None
+        snap = self._last_snapshot or {}
         pending = PendingOrder(
             ticket=self._ticket_counter,
             kind=kind,
@@ -708,6 +798,11 @@ class ReplayEngine:
             placed_bar_idx=self.state.current_bar_index,
             sl_price=sl_price,
             tp_price=tp_price,
+            regime_at_entry=snap.get("regime"),
+            uncertainty_at_entry=snap.get("epistemic_u"),
+            m_t_at_entry=snap.get("m_t"),
+            meta_features_at_entry=snap.get("meta_features"),
+            risk_ucb_at_entry=snap.get("meta_risk_ucb"),
         )
         self._ticket_counter += 1
         self.pending_orders.append(pending)
@@ -755,13 +850,37 @@ class ReplayEngine:
             entry_bar_idx=pos.entry_bar_idx, exit_price=exit_price,
             exit_time=bar.timestamp, exit_bar_idx=exit_bar_idx, pnl=pnl,
             exit_reason=reason,
-            regime_at_entry=self._last_snapshot.get("regime") if self._last_snapshot else None,
-            uncertainty_at_entry=self._last_snapshot.get("epistemic_u") if self._last_snapshot else None,
-            m_t_at_entry=self._last_snapshot.get("m_t") if self._last_snapshot else None,
+            # Entry-time metadata comes from the Position (captured at order
+            # placement), NEVER from self._last_snapshot here: that is the
+            # EXIT bar and previously produced label-time leakage into the
+            # sizing calibration (`uncertainty_at_entry` was the exit bar's u).
+            regime_at_entry=pos.regime_at_entry,
+            uncertainty_at_entry=pos.uncertainty_at_entry,
+            m_t_at_entry=pos.m_t_at_entry,
+            meta_features_at_entry=pos.meta_features_at_entry,
+            risk_ucb_at_entry=pos.risk_ucb_at_entry,
         )
         self.balance += pnl
         self.positions.remove(pos)
         self.closed_trades.append(trade)
+        # Feed the realised outcome back to the chain's causal meta & sizing
+        # models, keyed strictly on the decision-bar features/risk.
+        if self.mechanism_chain is not None and (
+            pos.uncertainty_at_entry is not None
+            or pos.meta_features_at_entry is not None
+            or pos.risk_ucb_at_entry is not None
+        ):
+            u_entry = (
+                float(pos.uncertainty_at_entry)
+                if pos.uncertainty_at_entry is not None
+                else None
+            )
+            self.mechanism_chain.record_trade_outcome(
+                u_entry,
+                pnl <= 0.0,
+                entry_features=pos.meta_features_at_entry,
+                risk_score=pos.risk_ucb_at_entry,
+            )
         return trade
 
     def close_all(self, reason: str = "MANUAL",
@@ -804,10 +923,25 @@ class ReplayEngine:
             else:
                 self._deferred_exits[pos.ticket] = reason
 
-    def _check_pending(self, bar: OHLCVBar, bar_idx: int) -> None:
-        """Trigger pending orders on the newly revealed bar."""
+    def _check_pending(self, bar: OHLCVBar, bar_idx: int,
+                       gate_approved: Optional[bool] = None) -> None:
+        """Trigger pending orders on the newly revealed bar.
+
+        `gate_approved` is THIS bar's verdict from step_forward(); when omitted
+        the last committed state value is used (external callers)."""
+        if gate_approved is None:
+            gate_approved = bool(self.state.gate_approved)
         for pending in list(self.pending_orders):
             if not resolve_pending_trigger(pending.kind, pending.level, bar):
+                continue
+            # A pending order placed while the gate was open must not fill
+            # during a refusal — same enforcement as new order placement.
+            if self.pipeline_enabled and not gate_approved:
+                self.pending_orders.remove(pending)
+                self.register_blocked_order(
+                    pending.side, pending.size, pending.symbol,
+                    tp_price=pending.tp_price, sl_price=pending.sl_price,
+                )
                 continue
             if self.fill_mode == "intrabar":
                 self._fill_pending(pending, bar, bar_idx, level=pending.level)
@@ -828,6 +962,11 @@ class ReplayEngine:
             symbol=pending.symbol,
             tp_price=pending.tp_price,
             sl_price=pending.sl_price,
+            regime_at_entry=pending.regime_at_entry,
+            uncertainty_at_entry=pending.uncertainty_at_entry,
+            m_t_at_entry=pending.m_t_at_entry,
+            meta_features_at_entry=pending.meta_features_at_entry,
+            risk_ucb_at_entry=pending.risk_ucb_at_entry,
         )
         self.positions.append(pos)
         comm = self.account.commission_open(pending.size)
@@ -923,7 +1062,10 @@ class ReplayEngine:
             "prediction", "interval_lower", "interval_upper", "quantile_q",
             "ess", "settled_outcome", "settled_covered", "coverage",
             "provenance_nodes", "s_feed", "s_drift", "s_regime",
-            "refusal_reason", "scenario",
+            "refusal_reason", "size_scale", "size_scale_source",
+            "vol_expansion_detected", "meta_p_loss", "meta_u_epi",
+            "meta_risk_ucb", "predictive_risk_refused", "meta_samples",
+            "scenario",
         )
         mechanism = {k: snap.get(k) for k in mechanism_keys if k in snap}
         if mechanism:

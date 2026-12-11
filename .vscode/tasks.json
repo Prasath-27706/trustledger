@@ -2,14 +2,32 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "TrustLedger: Start all services (API + MT5 Bridge + Frontend)",
+      "label": "TrustLedger: Start services when vault is active",
       "type": "shell",
-      "command": "touch /tmp/.trustledger-editor-open; systemctl --user start trustledger-idle-watcher.service >/dev/null 2>&1; systemctl --user start trustledger-frontend.service trustledger-api.service trustledger-bridge.service >/dev/null 2>&1; echo \"[tasks] editor marker touched, watcher ensured, services requested\"",
+      "command": "bash -c 'VAULT=\"${workspaceFolder}\"; MARKER=\"/tmp/.trustledger-editor-open\"; echo \"[tasks] vault=$VAULT\"; if [[ \"$VAULT\" == *\"MT Software\"* ]]; then touch \"$MARKER\"; systemctl --user start trustledger-idle-watcher.service 2>/dev/null; systemctl --user start trustledger-frontend.service trustledger-api.service trustledger-bridge.service 2>/dev/null; echo \"[tasks] marker touched, services requested\"; else echo \"[tasks] not vault folder, skipping\"; fi'",
       "options": {
         "cwd": "${workspaceFolder}"
       },
       "runOptions": {
         "runOn": "folderOpen"
+      },
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "close": false,
+        "echo": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "TrustLedger: Stop services (release RAM)",
+      "type": "shell",
+      "command": "bash -c 'rm -f /tmp/.trustledger-editor-open; systemctl --user stop trustledger-bridge.service trustledger-api.service trustledger-frontend.service 2>/dev/null; echo \"[tasks] services stopped, RAM released\"'",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "runOn": "never"
       },
       "presentation": {
         "reveal": "silent",

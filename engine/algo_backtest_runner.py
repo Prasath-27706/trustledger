@@ -219,6 +219,7 @@ class AlgoBacktestRunner:
         use_pipeline: bool = True,
         fill_mode: str = "intrabar",
         account_config=None,
+        timeframe: str = "1m",
     ) -> None:
         self.data = data
         self.strategy = strategy
@@ -227,6 +228,7 @@ class AlgoBacktestRunner:
         self._pipeline_enabled = use_pipeline
         self.fill_mode = fill_mode
         self.account_config = account_config
+        self.timeframe = timeframe
         self._last_engine: Optional["ReplayEngine"] = None
 
     def _make_engine(self, state: ReplayState) -> ReplayEngine:
@@ -237,6 +239,7 @@ class AlgoBacktestRunner:
             state=state,
             regime_classifier=RegimeClassifier(),
             calibration_engine=IncrementalCalibration(),
+            timeframe=self.timeframe,
             initial_balance=self.initial_balance,
             pipeline_enabled=self.use_pipeline,
             fill_mode=self.fill_mode,

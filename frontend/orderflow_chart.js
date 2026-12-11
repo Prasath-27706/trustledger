@@ -440,6 +440,172 @@ class ArrowPlugin extends BaseDrawing {
     }
 }
 
+class RiskRewardPlugin extends BaseDrawing {
+    constructor() {
+        super('risk_reward');
+        this.stopPrice = 0;
+        this.positionSide = 'LONG';
+        this.style = {
+            targetColor: 'rgba(16, 185, 129, 0.22)',
+            targetBorder: '#10b981',
+            stopColor: 'rgba(244, 63, 94, 0.22)',
+            stopBorder: '#f43f5e',
+            entryColor: '#f8fafc',
+            lineWidth: 1.5
+        };
+    }
+
+    initialize(barIndex, price) {
+        this.startBar = barIndex;
+        this.startPrice = price;
+        this.endBar = barIndex + 16;
+        // Default: 1.5% target, 0.75% stop (2:1 R:R Long)
+        this.endPrice = price * 1.006;
+        this.stopPrice = price * 0.997;
+        this.positionSide = (this.endPrice >= this.startPrice) ? 'LONG' : 'SHORT';
+    }
+
+    draw(ctx, transform) {
+        const x1 = transform.barToX(this.startBar);
+        const x2 = transform.barToX(this.endBar);
+        const yEntry = transform.priceToY(this.startPrice);
+        const yTarget = transform.priceToY(this.endPrice);
+        const yStop = transform.priceToY(this.stopPrice);
+
+        const left = Math.min(x1, x2);
+        const width = Math.max(24, Math.abs(x2 - x1));
+
+        // Draw Target Zone (Profit)
+        const targetTop = Math.min(yEntry, yTarget);
+        const targetH = Math.max(2, Math.abs(yTarget - yEntry));
+        ctx.fillStyle = this.style.targetColor;
+        ctx.fillRect(left, targetTop, width, targetH);
+        ctx.strokeStyle = this.style.targetBorder;
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(left, targetTop, width, targetH);
+
+        // Draw Stop Zone (Risk)
+        const stopTop = Math.min(yEntry, yStop);
+        const stopH = Math.max(2, Math.abs(yStop - yEntry));
+        ctx.fillStyle = this.style.stopColor;
+        ctx.fillRect(left, stopTop, width, stopH);
+        ctx.strokeStyle = this.style.stopBorder;
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(left, stopTop, width, stopH);
+
+        // Draw Entry Level Line (Dashed)
+        ctx.strokeStyle = this.style.entryColor;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(left, yEntry);
+        ctx.lineTo(left + width, yEntry);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Calculate Risk / Reward metrics
+        const risk = Math.abs(this.startPrice - this.stopPrice);
+        const reward = Math.abs(this.endPrice - this.startPrice);
+        const rr = risk > 0 ? (reward / risk) : 0;
+        const side = (this.endPrice >= this.startPrice) ? 'LONG' : 'SHORT';
+
+        // Check Execution Refusal Gate
+        let gatePass = true;
+        let gateReason = 'PASS';
+        if (typeof transform.checkTradeRefusalGate === 'function') {
+            const check = transform.checkTradeRefusalGate(this.startPrice, this.stopPrice, this.endPrice, side);
+            gatePass = check.passed;
+            gateReason = check.reason;
+        } else if (rr < 1.0) {
+            gatePass = false;
+            gateReason = 'R:R < 1.0';
+        }
+
+        // Draw HUD overlay card at target header
+        ctx.font = '600 9.5px "JetBrains Mono", monospace';
+        const cardY = targetTop - 4;
+        const cardText = `${side} | R:R ${rr.toFixed(2)} | GATE: ${gatePass ? 'PASS' : 'REFUSED (' + gateReason + ')'}`;
+        const cardW = ctx.measureText(cardText).width + 12;
+
+        ctx.fillStyle = gatePass ? 'rgba(6, 78, 59, 0.90)' : 'rgba(136, 19, 55, 0.90)';
+        ctx.strokeStyle = gatePass ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(left, cardY - 14, cardW, 16, 3);
+        else ctx.rect(left, cardY - 14, cardW, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cardText, left + 6, cardY - 6);
+    }
+
+    hitTest(x, y, transform) {
+        const x1 = transform.barToX(this.startBar);
+        const x2 = transform.barToX(this.endBar);
+        const yEntry = transform.priceToY(this.startPrice);
+        const yTarget = transform.priceToY(this.endPrice);
+        const yStop = transform.priceToY(this.stopPrice);
+
+        const minX = Math.min(x1, x2) - 5;
+        const maxX = Math.max(x1, x2) + 5;
+        const minY = Math.min(yEntry, yTarget, yStop) - 5;
+        const maxY = Math.max(yEntry, yTarget, yStop) + 5;
+
+        return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    }
+
+    getHandles(transform) {
+        const x1 = transform.barToX(this.startBar);
+        const x2 = transform.barToX(this.endBar);
+        const yEntry = transform.priceToY(this.startPrice);
+        const yTarget = transform.priceToY(this.endPrice);
+        const yStop = transform.priceToY(this.stopPrice);
+
+        return [
+            { id: 'entry', x: x1, y: yEntry, radius: 5 },
+            { id: 'target', x: x2, y: yTarget, radius: 5 },
+            { id: 'stop', x: x2, y: yStop, radius: 5 }
+        ];
+    }
+
+    resize(handleId, barIndex, price) {
+        if (handleId === 'entry') {
+            this.startBar = barIndex;
+            this.startPrice = price;
+        } else if (handleId === 'target') {
+            this.endBar = barIndex;
+            this.endPrice = price;
+        } else if (handleId === 'stop') {
+            this.endBar = barIndex;
+            this.stopPrice = price;
+        }
+    }
+
+    serialize() {
+        return {
+            type: this.type,
+            startBar: this.startBar,
+            startPrice: this.startPrice,
+            endBar: this.endBar,
+            endPrice: this.endPrice,
+            stopPrice: this.stopPrice,
+            positionSide: this.positionSide
+        };
+    }
+
+    deserialize(data) {
+        this.startBar = data.startBar;
+        this.startPrice = data.startPrice;
+        this.endBar = data.endBar;
+        this.endPrice = data.endPrice;
+        this.stopPrice = data.stopPrice || (data.startPrice * 0.997);
+        this.positionSide = data.positionSide || 'LONG';
+    }
+}
+
 // --- 4. DRAWINGS SNAPPING ENGINE ---
 class SnappingEngine {
     constructor() {
@@ -482,7 +648,11 @@ class DrawingManager {
             'vertline': VerticalLinePlugin,
             'rectangle': RectanglePlugin,
             'text': TextPlugin,
-            'arrow': ArrowPlugin
+            'arrow': ArrowPlugin,
+            'risk_reward': RiskRewardPlugin,
+            'riskreward': RiskRewardPlugin,
+            'long_position': RiskRewardPlugin,
+            'short_position': RiskRewardPlugin
         };
     }
 
@@ -1019,6 +1189,99 @@ class EDLPlugin extends BaseIndicator {
     }
 }
 
+class CVDPlugin extends BaseIndicator {
+    constructor() {
+        super('cvd');
+        this.style.color = '#38bdf8';
+        this.style.pane = 'subpane';
+        this.requiredHistory = 1;
+        this.divergences = []; // [{ barIndex, type: 'trap_sellers'|'trap_buyers', price, cvd }]
+    }
+
+    calculate(bars) {
+        this.outputs.value = new Array(bars.length).fill(null);
+        this.divergences = [];
+        let cum = 0;
+
+        for (let i = 0; i < bars.length; i++) {
+            const bar = bars[i];
+            const d = (bar.delta != null) ? bar.delta : ((bar.close >= bar.open ? 1 : -1) * (bar.volume || 10) * 0.35);
+            cum += d;
+            this.outputs.value[i] = cum;
+
+            // Trapped Trader Absorption Divergence detection (window = 3 bars)
+            if (i >= 2) {
+                const prevBar = bars[i - 1];
+                const prevCvd = this.outputs.value[i - 1];
+                const curCvd = cum;
+
+                // 1. Bear Trap (Bullish Absorption Divergence):
+                // Price makes a lower low, but CVD made a higher low (aggressive sellers absorbed by passive limit bids)
+                if (bar.low < prevBar.low && curCvd > prevCvd) {
+                    this.divergences.push({
+                        barIndex: i,
+                        type: 'trap_sellers',
+                        price: bar.low,
+                        cvd: curCvd
+                    });
+                }
+                // 2. Bull Trap (Bearish Absorption Divergence):
+                // Price makes a higher high, but CVD made a lower high (aggressive buyers absorbed by passive limit asks)
+                else if (bar.high > prevBar.high && curCvd < prevCvd) {
+                    this.divergences.push({
+                        barIndex: i,
+                        type: 'trap_buyers',
+                        price: bar.high,
+                        cvd: curCvd
+                    });
+                }
+            }
+        }
+        this.isWarm = true;
+        this.barsCalculated = bars.length;
+    }
+
+    update(barIndex, bars) {
+        if (!bars || !bars[barIndex]) return;
+        if (!this.outputs.value) this.outputs.value = new Array(bars.length).fill(null);
+        if (this.outputs.value.length < bars.length) {
+            this.outputs.value.length = bars.length;
+        }
+
+        const prevCum = (barIndex > 0 && this.outputs.value[barIndex - 1] != null) ? this.outputs.value[barIndex - 1] : 0;
+        const bar = bars[barIndex];
+        const d = (bar.delta != null) ? bar.delta : ((bar.close >= bar.open ? 1 : -1) * (bar.volume || 10) * 0.35);
+        this.outputs.value[barIndex] = prevCum + d;
+
+        // Re-evaluate divergence on this bar
+        this.divergences = this.divergences.filter(dv => dv.barIndex < barIndex);
+        if (barIndex >= 2) {
+            const prevBar = bars[barIndex - 1];
+            const prevCvd = this.outputs.value[barIndex - 1];
+            const curCvd = this.outputs.value[barIndex];
+
+            if (bar.low < prevBar.low && curCvd > prevCvd) {
+                this.divergences.push({
+                    barIndex: barIndex,
+                    type: 'trap_sellers',
+                    price: bar.low,
+                    cvd: curCvd
+                });
+            } else if (bar.high > prevBar.high && curCvd < prevCvd) {
+                this.divergences.push({
+                    barIndex: barIndex,
+                    type: 'trap_buyers',
+                    price: bar.high,
+                    cvd: curCvd
+                });
+            }
+        }
+
+        this.isWarm = true;
+        this.barsCalculated = Math.max(this.barsCalculated, barIndex + 1);
+    }
+}
+
 // --- 7. INDICATOR MANAGER ---
 class IndicatorManager {
     constructor() {
@@ -1030,7 +1293,8 @@ class IndicatorManager {
             'vwap': VWAPPlugin,
             'rsi': RSIPlugin,
             'macd': MACDPlugin,
-            'edl': EDLPlugin
+            'edl': EDLPlugin,
+            'cvd': CVDPlugin
         };
     }
 
@@ -1082,6 +1346,13 @@ class OrderFlowChart {
     constructor(canvasId) {
         this.canvas = typeof canvasId === 'string' ? document.getElementById(canvasId) : canvasId;
         if (!this.canvas) return;
+
+        // Prevent duplicate instances / zombie animation loops on the same canvas element
+        if (this.canvas._chartInstance && typeof this.canvas._chartInstance.destroy === 'function') {
+            this.canvas._chartInstance.destroy();
+        }
+        this.canvas._chartInstance = this;
+
         this.ctx = this.canvas.getContext('2d');
 
         // Viewport dictionary
@@ -1101,7 +1372,7 @@ class OrderFlowChart {
             logarithmicScale: false,
             rightAxisWidth: 65,
             bottomAxisHeight: 25,
-            futureMargin: 15
+            futureMargin: 4
         };
 
         this.symbol = 'EURUSD';
@@ -1112,10 +1383,78 @@ class OrderFlowChart {
         const _savedType = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_active_chart_type') : null;
 
         this.symbol = _savedSym || 'EURUSD';
+        let initialSym = _savedSym || 'BTCUSDT';
+        if (initialSym) {
+            const s = initialSym.toUpperCase();
+            if (s.includes('BTC') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'BTCUSD')) initialSym = 'BTCUSDT';
+            else if (s.includes('ETH') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'ETHUSD')) initialSym = 'ETHUSDT';
+            else if (s.includes('SOL') && (s.endsWith('.M') || s.endsWith('.STD') || s === 'SOLUSD')) initialSym = 'SOLUSDT';
+        }
+        this.symbol = initialSym;
         this.timeframe = _savedTf || '1m';
         this.chartType = _savedType || 'candles'; // Default TradingView chart type
         this._forceFitNext = true;
         this.bars = [];
+
+        // Institutional Footprint & Microstructure State
+        const _savedFpMode = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_footprint_mode') : null;
+        this.footprintMode = _savedFpMode || 'bid_ask'; // 'bid_ask' | 'delta' | 'volume_profile'
+        this.imbalanceRatio = 3.0; // 300% institutional diagonal auction imbalance ratio
+        this.minImbalanceVolume = 10;
+        this.stackedImbalanceThreshold = 3; // 3 consecutive rungs for stacked imbalance
+        this.showBarStats = true; // Bar statistics summary footer table
+        this.showStackedZones = false; // Forward-projecting stacked imbalance support/resistance zones (default off to prevent clutter)
+        this.showUnfinishedAuctions = false; // Disabled by default to remove noisy UNF tags on every bar
+        this.stackedZones = [];
+
+        // Real-Time Liquidity Heatmap State (Bookmap / Depth Matrix)
+        const _savedHeatmap = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_heatmap_enabled') : null;
+        const _savedPalette = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_heatmap_palette') : null;
+        const _savedOpacity = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_heatmap_opacity') : null;
+        this.showLiquidityHeatmap = _savedHeatmap === 'true';
+        this.heatmapPalette = _savedPalette || 'deepcharts_thermal'; // 'deepcharts_thermal' | 'obsidian_gold' | 'inferno' | 'cyberpunk'
+        this.heatmapOpacity = _savedOpacity ? parseFloat(_savedOpacity) : 0.65;
+        this.depthRingBuffer = []; // 500-snapshot circular ring buffer
+
+        // Real-Time Trade Volume Bubbles State
+        const _savedBubbles = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_bubbles_enabled') : null;
+        const _savedMinVol = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_bubbles_minvol') : null;
+        const _savedColorMode = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_bubbles_colormode') : null;
+        this.showVolumeBubbles = _savedBubbles === 'true';
+        this.bubbleMinVol = _savedMinVol ? parseFloat(_savedMinVol) : 50;
+        this.bubbleColorMode = _savedColorMode || 'side'; // 'side' | 'delta'
+
+        // CVD Trapped Trader Absorption Alerts
+        const _savedAbsorption = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_absorption_enabled') : null;
+        this.showAbsorptionAlerts = _savedAbsorption !== 'false'; // default true
+
+        // Visible Range Volume Profile (VRVP) State
+        const _savedVRVP = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_vrvp_enabled') : null;
+        this.showVRVP = _savedVRVP === 'true';
+        this.vrvpWidth = 115;
+
+        // Options Gamma Exposure (GEX) & Flip Ray State
+        const _savedGEX = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_gex_enabled') : null;
+        this.showGEX = _savedGEX === 'true';
+        this.gexFlipPrice = null;
+        this.gexRegime = 'NEUTRAL'; // 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL'
+        this.gexData = null;
+        this.realGexData = null; // Real CME Options OI / GEX data if available
+
+        // Feed Integrity & Gating State (Phase 2 & Stage 1)
+        const _savedSynthetic = (typeof localStorage !== 'undefined') ? localStorage.getItem('trustledger_allow_synthetic') : null;
+        this.allowSyntheticFallback = _savedSynthetic === 'true'; // Strict default: false in live trading
+        this.needsRedraw = true;
+
+        // Stage 1 Telemetry & Performance State
+        this.frameTimeMs = 0;
+        this.fps = 60;
+        this.frameCount = 0;
+        this.lastFpsUpdate = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        this.wsPingMs = 4;
+        this._heatmapCanvas = null;
+        this._heatmapCtx = null;
+        this._heatmapKey = null;
 
         // CompressedTimeScale display map. `this.bars` stays raw (gap bars
         // intact); the display layer collapses gap bars so Friday -> Monday
@@ -1176,7 +1515,24 @@ class OrderFlowChart {
         this.crosshairX = 0;
         this.crosshairY = 0;
 
+        // TradingView Physics & Kinetic Pan
+        this.panVelocityX = 0;
+        this.panVelocityY = 0;
+        this._panHistory = [];
+        this.startPixelsPerPrice = this.viewport.pixelsPerPrice;
+        this.startPixelsPerBar = this.viewport.pixelsPerBar;
+
         this.fetchHistoricalData();
+        if (this.showGEX) {
+            this.fetchGEXData();
+        }
+        if (!this._gexInterval) {
+            this._gexInterval = setInterval(() => {
+                if (this.showGEX && !this.replayActive) {
+                    this.fetchGEXData();
+                }
+            }, 60000);
+        }
         this.resizeCanvas();
         this.setupListeners();
         this.initBclWebSocket();
@@ -1184,6 +1540,58 @@ class OrderFlowChart {
 
         this.animationLoop = this.animationLoop.bind(this);
         requestAnimationFrame(this.animationLoop);
+    }
+
+    checkTradeRefusalGate(entryPrice, slPrice, tpPrice, side = 'BUY') {
+        const s = side.toUpperCase();
+        const risk = Math.abs(entryPrice - slPrice);
+        const reward = Math.abs(tpPrice - entryPrice);
+        const rr = risk > 0 ? (reward / risk) : 0;
+
+        if (rr < 1.0) {
+            return { passed: false, reason: 'R:R < 1.0', metrics: { rr } };
+        }
+
+        // Epistemic Uncertainty Gate: u <= 0.50
+        const uncertainty = (window.latestRegime && typeof window.latestRegime.uncertainty === 'number')
+            ? window.latestRegime.uncertainty
+            : 0.12;
+        if (uncertainty > 0.50) {
+            return { passed: false, reason: `UNCERTAINTY u=${uncertainty.toFixed(2)} > 0.50`, metrics: { rr, uncertainty } };
+        }
+
+        // Zero Gamma Flip Ray Gate
+        if (this.realGexData && this.realGexData.flipPrice) {
+            const flip = this.realGexData.flipPrice;
+            if (s === 'BUY' && entryPrice < flip) {
+                return { passed: false, reason: `LONG BELOW ZERO GAMMA FLIP (${flip})`, metrics: { rr, flip, uncertainty } };
+            }
+        }
+
+        return { passed: true, reason: 'APPROVED', metrics: { rr, uncertainty } };
+    }
+
+    requestRedraw() {
+        this.needsRedraw = true;
+    }
+
+    destroy() {
+        if (this._rafId) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+        }
+        if (this._bclSocket) {
+            try { this._bclSocket.close(); } catch (e) {}
+            this._bclSocket = null;
+        }
+        if (this._resizeObserver) {
+            try { this._resizeObserver.disconnect(); } catch (e) {}
+            this._resizeObserver = null;
+        }
+        if (this._gexInterval) {
+            clearInterval(this._gexInterval);
+            this._gexInterval = null;
+        }
     }
 
     initBclWebSocket() {
@@ -1211,6 +1619,10 @@ class OrderFlowChart {
                     const tick = JSON.parse(event.data);
                     if (tick && tick.event === 'tick_update') {
                         this.handleBclTick(tick);
+                    } else if (tick && tick.event === 'l2_update') {
+                        if (!tick.symbol || tick.symbol.toUpperCase() === this.symbol.toUpperCase()) {
+                            this.addL2Depth(tick.bids, tick.asks);
+                        }
                     }
                 } catch (err) {
                     console.warn('Failed to parse WebSocket tick:', err);
@@ -1341,6 +1753,15 @@ class OrderFlowChart {
         const price = Number(tick.price || tick.bid);
         if (isNaN(price) || price <= 0) return;
 
+        // Outlier & cross-symbol isolation protection:
+        if (this.bars && this.bars.length > 0) {
+            const curClose = Number(this.bars[this.bars.length - 1].close);
+            if (curClose > 0 && Math.abs(price - curClose) / curClose > 0.25) {
+                console.warn(`[Chart] Dropped outlier tick in handleBclTick: ${price} for ${this.symbol} (current close: ${curClose})`);
+                return;
+            }
+        }
+
         // Never apply live ticks while in Replay mode
         if (this.replayActive) return;
         if (window.isBacktestMode && window.isBacktestMode()) return;
@@ -1390,6 +1811,22 @@ class OrderFlowChart {
                 lastBar.high = Math.max(lastBar.high, price);
                 lastBar.low = Math.min(lastBar.low, price);
                 lastBar.volume = (lastBar.volume || 0) + Number(tick.size || 1);
+
+                // Maintain footprint profile for live forming candle
+                this._ensureBarFootprint(lastBar);
+                const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
+                const bucket = this._toFootprintBucket(price, rungStep);
+                if (!lastBar.footprint[bucket]) {
+                    lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                }
+                const tradeSize = Number(tick.size) || 1;
+                const side = (tick.side || (price >= (lastBar.open || price) ? 'BUY' : 'SELL')).toUpperCase();
+                if (side === 'BUY' || side === 'ASK') {
+                    lastBar.footprint[bucket].ask += tradeSize;
+                } else {
+                    lastBar.footprint[bucket].bid += tradeSize;
+                }
+                lastBar._microstructureDirty = true;
             }
         } else if (isRange) {
             const targetRanges = parseInt(tf, 10) || 10;
@@ -1414,12 +1851,33 @@ class OrderFlowChart {
                 lastBar.high = Math.max(lastBar.high, price);
                 lastBar.low = Math.min(lastBar.low, price);
                 lastBar.volume = (lastBar.volume || 0) + Number(tick.size || 1);
+
+                // Maintain footprint profile for live forming candle
+                this._ensureBarFootprint(lastBar);
+                const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
+                const bucket = this._toFootprintBucket(price, rungStep);
+                if (!lastBar.footprint[bucket]) {
+                    lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                }
+                const tradeSize = Number(tick.size) || 1;
+                const side = (tick.side || (price >= (lastBar.open || price) ? 'BUY' : 'SELL')).toUpperCase();
+                if (side === 'BUY' || side === 'ASK') {
+                    lastBar.footprint[bucket].ask += tradeSize;
+                } else {
+                    lastBar.footprint[bucket].bid += tradeSize;
+                }
+                lastBar._microstructureDirty = true;
             }
         } else if (tfMs > 0) {
             const currentBucketMs = Math.floor(tickMs / tfMs) * tfMs;
             let lastBarMs = 0;
             if (lastBar.timestamp) {
-                let tsStr = String(lastBar.timestamp).trim().replace(' ', 'T');
+                let tsStr = String(lastBar.timestamp).trim();
+                if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(tsStr)) {
+                    const today = new Date().toISOString().slice(0, 10);
+                    tsStr = `${today}T${tsStr}`;
+                }
+                tsStr = tsStr.replace(' ', 'T');
                 if (!tsStr.endsWith('Z') && !tsStr.includes('+')) tsStr += 'Z';
                 const parsed = Date.parse(tsStr);
                 if (!isNaN(parsed)) lastBarMs = parsed;
@@ -1436,7 +1894,7 @@ class OrderFlowChart {
                     }
                 } else {
                     const d = new Date(currentBucketMs);
-                    const tsStr = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+                    const tsStr = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:00`;
                     const newBar = {
                         timestamp: tsStr,
                         open: price,
@@ -1454,13 +1912,46 @@ class OrderFlowChart {
                 lastBar.high = Math.max(lastBar.high, price);
                 lastBar.low = Math.min(lastBar.low, price);
                 lastBar.volume = (lastBar.volume || 0) + Number(tick.size || 1);
+
+                // Maintain footprint profile for live forming candle
+                this._ensureBarFootprint(lastBar);
+                const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
+                const bucket = this._toFootprintBucket(price, rungStep);
+                if (!lastBar.footprint[bucket]) {
+                    lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                }
+                const tradeSize = Number(tick.size) || 1;
+                const side = (tick.side || (price >= (lastBar.open || price) ? 'BUY' : 'SELL')).toUpperCase();
+                if (side === 'BUY' || side === 'ASK') {
+                    lastBar.footprint[bucket].ask += tradeSize;
+                } else {
+                    lastBar.footprint[bucket].bid += tradeSize;
+                }
+                lastBar._microstructureDirty = true;
             }
+        }
+
+        // Authoritative Bar reconciliation (self-heals missing ticks/background drops)
+        const auth = tick.bar || (tick.bar_open !== undefined ? tick : null);
+        if (auth && (auth.bar_open !== undefined || auth.open !== undefined)) {
+            const bOpen = Number(auth.bar_open ?? auth.open);
+            const bHigh = Number(auth.bar_high ?? auth.high);
+            const bLow = Number(auth.bar_low ?? auth.low);
+            const bClose = Number(auth.bar_close ?? auth.close);
+            const bVol = Number(auth.bar_volume ?? auth.volume);
+            if (lastBar.open === undefined || lastBar.open === null || isNaN(lastBar.open)) {
+                if (!isNaN(bOpen) && bOpen > 0) lastBar.open = bOpen;
+            }
+            if (!isNaN(bHigh) && bHigh > 0) lastBar.high = Math.max(lastBar.high, bHigh, price);
+            if (!isNaN(bLow) && bLow > 0) lastBar.low = Math.min(lastBar.low, bLow, price);
+            if (!isNaN(bClose) && bClose > 0) lastBar.close = bClose;
+            if (!isNaN(bVol) && bVol > 0) lastBar.volume = Math.max(lastBar.volume || 0, bVol);
         }
 
         const priceTag = document.getElementById('header-last-price');
         if (priceTag) priceTag.textContent = price.toFixed(price < 10 ? 5 : 2);
 
-        this.draw();
+        this.requestRedraw();
     }
 
     recalculateIndicators() {
@@ -1604,8 +2095,15 @@ class OrderFlowChart {
         return this.rawForDisplaySlot(this.slotAtX(x));
     }
 
+    getEffectiveMainPlotHeight() {
+        if (this.chartType === 'footprint' && this.showBarStats && this.viewport.pixelsPerBar >= 44) {
+            return Math.max(100, this.mainPlotHeight - 75);
+        }
+        return this.mainPlotHeight;
+    }
+
     priceToY(price) {
-        const centerY = this.mainPlotHeight / 2.0;
+        const centerY = this.getEffectiveMainPlotHeight() / 2.0;
         if (this.viewport.logarithmicScale) {
             const logPrice = Math.log(price);
             const logCenter = Math.log(this.viewport.centerPrice);
@@ -1615,13 +2113,25 @@ class OrderFlowChart {
     }
 
     yToPrice(y) {
-        const centerY = this.mainPlotHeight / 2.0;
+        const centerY = this.getEffectiveMainPlotHeight() / 2.0;
         if (this.viewport.logarithmicScale) {
             const logCenter = Math.log(this.viewport.centerPrice);
             const logPrice = logCenter - (y - centerY) / (this.viewport.pixelsPerPrice * this.viewport.centerPrice);
             return Math.exp(logPrice);
         }
         return this.viewport.centerPrice - (y - centerY) / this.viewport.pixelsPerPrice;
+    }
+
+    formatPrice(price) {
+        if (price == null || !isFinite(price)) return '0.00';
+        const num = Number(price);
+        if (Math.abs(num) >= 1000) {
+            return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        } else if (Math.abs(num) >= 1) {
+            return num.toFixed(2);
+        } else {
+            return num.toFixed(5);
+        }
     }
 
     screenToChart(x, y) {
@@ -1644,29 +2154,79 @@ class OrderFlowChart {
         let high = this.bars.length - 1;
         while (low <= high) {
             const mid = Math.floor((low + high) / 2);
-            const midTime = new Date(this.bars[mid].timestamp).getTime();
+            const midTime = this.barToTime(mid);
             if (midTime === time) return mid;
             if (midTime < time) low = mid + 1;
             else high = mid - 1;
         }
-        return low;
+        return Math.max(0, Math.min(this.bars.length - 1, low));
+    }
+
+    timeToX(timeMs) {
+        if (!this.bars || this.bars.length === 0) return -9999;
+        const tfMs = this.getTimeframeMs(this.timeframe) || 60000;
+
+        // Get actual time range of bar array
+        const firstBarTime = this.barToTime(0);
+        const lastBarTime  = this.barToTime(this.bars.length - 1);
+
+        // ── Before first bar: project backwards from bar 0 ──
+        if (timeMs < firstBarTime) {
+            const barsBack = (timeMs - firstBarTime) / tfMs; // negative fractional bars
+            return this.barToX(0) + barsBack * this.viewport.pixelsPerBar;
+        }
+
+        // ── After last bar's candle closes: project forward continuously ──
+        if (timeMs > lastBarTime + tfMs) {
+            const barsAhead = (timeMs - lastBarTime) / tfMs; // fractional bars ahead
+            return this.barToX(this.bars.length - 1) + barsAhead * this.viewport.pixelsPerBar;
+        }
+
+        // ── Inside bar range: find the owning bar via binary search ──
+        const barIdx  = this.timeToBar(timeMs);
+        const barTime = this.barToTime(barIdx);
+        const barX    = this.barToX(barIdx);
+        const dt      = timeMs - barTime;
+        const frac    = Math.max(0, Math.min(1.0, dt / tfMs));
+        // Return the left-edge of the bar's pixel column + fractional offset
+        return (barX - (this.viewport.pixelsPerBar / 2)) + (frac * this.viewport.pixelsPerBar);
     }
 
 
     barToTime(index) {
         if (!this.bars || this.bars.length === 0) return Date.now();
+        const parseTs = (ts) => {
+            if (!ts) return Date.now();
+            if (typeof ts === 'number') return ts;
+            let s = String(ts).trim();
+            if (/^\d+$/.test(s)) {
+                const n = parseInt(s, 10);
+                return n < 1e11 ? n * 1000 : n;
+            }
+            if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+                const today = new Date().toISOString().slice(0, 10);
+                s = `${today}T${s}`;
+            }
+            s = s.replace(' ', 'T');
+            if (!s.endsWith('Z') && !s.includes('+') && !s.includes('-', 10)) {
+                s += 'Z';
+            }
+            const parsed = Date.parse(s);
+            return isNaN(parsed) ? Date.now() : parsed;
+        };
+
         if (index < 0) {
-            const firstTime = new Date(this.bars[0].timestamp.replace(' ', 'T') + 'Z').getTime();
+            const firstTime = parseTs(this.bars[0].timestamp);
             const interval = this.getTimeframeMs();
             return firstTime + index * interval;
         }
         if (index >= this.bars.length) {
-            const lastTime = new Date(this.bars[this.bars.length - 1].timestamp.replace(' ', 'T') + 'Z').getTime();
+            const lastTime = parseTs(this.bars[this.bars.length - 1].timestamp);
             const interval = this.getTimeframeMs();
             return lastTime + (index - (this.bars.length - 1)) * interval;
         }
         const roundedIdx = Math.max(0, Math.min(this.bars.length - 1, Math.round(index)));
-        return new Date(this.bars[roundedIdx].timestamp.replace(' ', 'T') + 'Z').getTime();
+        return parseTs(this.bars[roundedIdx].timestamp);
     }
 
     // Returns a bar interval that keeps ~70px between time-axis labels.
@@ -1778,8 +2338,9 @@ class OrderFlowChart {
         this.viewport.visibleEndTime = this.barToTime(this.xToBar(this.plotWidth));
     }
 
-    fitToScreen() {
+    fitToScreen(force = false) {
         if (!this.bars || this.bars.length === 0) return;
+        if (!force && this.viewport.manualScale) return;
 
         let minPrice = Infinity;
         let maxPrice = -Infinity;
@@ -1804,20 +2365,13 @@ class OrderFlowChart {
         const spreadEps = (base > 10.0) ? base * 0.005 : 0.0020;
 
         if (!isFinite(minPrice) || !isFinite(maxPrice)) {
-            const lastClose = (this.bars && this.bars.length > 0) ? Number(this.bars[this.bars.length - 1].close) : 1.1595;
-            const base = (!isNaN(lastClose) && lastClose > 0) ? lastClose : 1.1595;
-            minPrice = base - 0.0020;
-            maxPrice = base + 0.0020;
             minPrice = base - spreadEps;
             maxPrice = base + spreadEps;
         } else if (minPrice >= maxPrice) {
-            minPrice = minPrice - 0.0020;
-            maxPrice = maxPrice + 0.0020;
             minPrice = minPrice - spreadEps;
             maxPrice = maxPrice + spreadEps;
         }
 
-        const priceRange = (maxPrice - minPrice) || 0.0020;
         const priceRange = (maxPrice - minPrice) || spreadEps;
         const padding = priceRange * 0.15;
         const adjustedMin = minPrice - padding;
@@ -1826,7 +2380,10 @@ class OrderFlowChart {
         const plotW = Math.max(100, this.plotWidth);
         const plotH = Math.max(100, this.mainPlotHeight);
 
-        this.viewport.pixelsPerBar = Math.max(4.0, Math.min(100.0, plotW / 45.0));
+        const targetBars = this.chartType === 'footprint' ? 18.0 : 45.0;
+        const minPpb = this.chartType === 'footprint' ? 45.0 : 4.0;
+        const maxPpb = this.chartType === 'footprint' ? 70.0 : 100.0;
+        this.viewport.pixelsPerBar = Math.max(minPpb, Math.min(maxPpb, plotW / targetBars));
         this.viewport.centerBarIndex = Math.max(0, this.validBarCount - 1) - (plotW / 2.0) / this.viewport.pixelsPerBar + this.viewport.futureMargin;
         this.viewport.centerPrice = (adjustedMin + adjustedMax) / 2.0;
         this.viewport.pixelsPerPrice = plotH / (adjustedMax - adjustedMin);
@@ -1943,7 +2500,20 @@ class OrderFlowChart {
         }
 
         this.fetchHistoricalData();
+        if (this.showGEX) {
+            this.fetchGEXData();
+        }
         this._sendSubscribe();
+        if (window._liveWs && window._liveWs.readyState === WebSocket.OPEN) {
+            try {
+                window._liveWs.send(JSON.stringify({ event: 'subscribe', symbol: this.symbol, timeframe: this.timeframe || '1m' }));
+            } catch (e) {}
+        }
+        if (window._orderFlowWs && window._orderFlowWs.readyState === WebSocket.OPEN) {
+            try {
+                window._orderFlowWs.send(JSON.stringify({ event: 'subscribe', symbol: this.symbol, timeframe: this.timeframe || '1m' }));
+            } catch (e) {}
+        }
         if (window._regimePollNow) window._regimePollNow();
     }
 
@@ -1967,111 +2537,143 @@ class OrderFlowChart {
 
     addL2Depth(bids, asks) {
         if (!this.bars || this.bars.length === 0) return;
-        this.latestL2Depth = { bids, asks, timestamp: Date.now() };
+        const now = Date.now();
+        const cleanBids = (bids || []).slice(0, 25).map(b => [Number(b[0]), Number(b[1]) || 0]).filter(b => !isNaN(b[0]));
+        const cleanAsks = (asks || []).slice(0, 25).map(a => [Number(a[0]), Number(a[1]) || 0]).filter(a => !isNaN(a[0]));
+
+        this.latestL2Depth = { bids: cleanBids, asks: cleanAsks, timestamp: now };
+
+        // Append to 4000-snapshot circular ring buffer (covers ~2 hours at ~2s per snap)
+        if (!this.depthRingBuffer) this.depthRingBuffer = [];
+        this.depthRingBuffer.push({
+            timestamp: now,
+            bids: cleanBids,
+            asks: cleanAsks
+        });
+        if (this.depthRingBuffer.length > 4000) {
+            this.depthRingBuffer.shift();
+        }
 
         // If footprint chart is active, inject L2 depth into the last bar's footprint
         if (this.chartType === 'footprint') {
             const lastBar = this.bars[this.bars.length - 1];
             if (lastBar) {
-                if (!lastBar.footprint) lastBar.footprint = {};
+                this._ensureBarFootprint(lastBar);
                 const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
-                if (bids && bids.length) {
-                    bids.slice(0, 10).forEach(b => {
-                        const p = Number(b[0]);
-                        const s = Number(b[1]) || 0;
-                        if (!isNaN(p)) {
-                            const bucket = this._toFootprintBucket(p, rungStep);
-                            if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
-                            lastBar.footprint[bucket].bid = Math.max(lastBar.footprint[bucket].bid, s);
-                        }
+                if (cleanBids && cleanBids.length) {
+                    cleanBids.slice(0, 10).forEach(b => {
+                        const p = b[0];
+                        const s = b[1];
+                        const bucket = this._toFootprintBucket(p, rungStep);
+                        if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                        lastBar.footprint[bucket].bid = Math.max(lastBar.footprint[bucket].bid, s);
                     });
                 }
-                if (asks && asks.length) {
-                    asks.slice(0, 10).forEach(a => {
-                        const p = Number(a[0]);
-                        const s = Number(a[1]) || 0;
-                        if (!isNaN(p)) {
-                            const bucket = this._toFootprintBucket(p, rungStep);
-                            if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
-                            lastBar.footprint[bucket].ask = Math.max(lastBar.footprint[bucket].ask, s);
-                        }
+                if (cleanAsks && cleanAsks.length) {
+                    cleanAsks.slice(0, 10).forEach(a => {
+                        const p = a[0];
+                        const s = a[1];
+                        const bucket = this._toFootprintBucket(p, rungStep);
+                        if (!lastBar.footprint[bucket]) lastBar.footprint[bucket] = { bid: 0, ask: 0 };
+                        lastBar.footprint[bucket].ask = Math.max(lastBar.footprint[bucket].ask, s);
                     });
                 }
-                this.draw();
+                lastBar._microstructureDirty = true;
+                this.requestRedraw();
             }
+        } else if (this.showLiquidityHeatmap) {
+            this.requestRedraw();
         }
     }
 
     _getFootprintRungStep(low, high) {
-        const span = Math.max(0.000001, (high - low));
-        const price = (low + high) / 2;
-        const targetStep = span / 8; // Aim for ~8 to 12 rungs per candle
+        const curBar = (this.bars && this.bars.length > 0) ? this.bars[this.bars.length - 1] : null;
+        const price = (curBar && curBar.close) ? Number(curBar.close) : ((low && high) ? (Number(low) + Number(high)) / 2 : 80000);
+        const sym = (this.symbol || '').toUpperCase();
 
-        if (price >= 10000) { // BTC etc.
-            const steps = [0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0];
-            return steps.find(s => s >= targetStep) || 50.0;
-        } else if (price >= 1000) { // Gold XAUUSD, ETH
-            const steps = [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0];
-            return steps.find(s => s >= targetStep) || 2.0;
-        } else if (price >= 10) { // Oil, SOL, equities
-            const steps = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0];
-            return steps.find(s => s >= targetStep) || 0.25;
-        } else { // FX EURUSD, GBPUSD etc.
-            const steps = [0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005];
-            return steps.find(s => s >= targetStep) || 0.0001;
+        if (sym.includes('BTC') || price >= 20000) {
+            return 5.0; // Institutional $5.00 ticks for BTCUSDT (Sierra Chart global standard)
+        } else if (sym.includes('ETH') || (price >= 1500 && price < 20000)) {
+            return 1.0; // $1.00 ticks for ETH & Gold (XAUUSD)
+        } else if (price >= 10 && price < 1500) {
+            return 0.10; // $0.10 ticks for SOL, equities
+        } else if (sym.includes('JPY')) {
+            return 0.02; // 2 pips
+        } else {
+            return 0.0001; // 1 pip standard FX (EURUSD, GBPUSD)
         }
     }
 
     _toFootprintBucket(price, step) {
         const s = step || this._getFootprintRungStep(price * 0.99, price * 1.01);
         const rounded = Math.round(price / s) * s;
-        return rounded.toFixed(price >= 1000 ? 2 : (price >= 1 ? 4 : 5));
+        return rounded.toFixed(price >= 1000 ? (s >= 1 ? 0 : 2) : (price >= 1 ? 4 : 5));
     }
 
     _ensureBarFootprint(bar) {
-        if (bar.footprint && Object.keys(bar.footprint).length > 0) return bar.footprint;
-
+        if (!bar) return null;
         const low = Number(bar.low), high = Number(bar.high);
         const open = Number(bar.open), close = Number(bar.close);
+        const rungStep = this._getFootprintRungStep(low, high);
+
+        // If bar.footprint already exists, preserve it! Never zero-fill untraded wick levels!
+        if (bar.footprint && typeof bar.footprint === 'object') {
+            const keys = Object.keys(bar.footprint);
+            if (keys.length > 0) {
+                return bar.footprint;
+            }
+        }
+
         const rawVol = Number(bar.volume) || (bar.tick_volume ? Number(bar.tick_volume) : 50);
         // Normalize volume scale so each candle has roughly 1,200 to 5,000 total volume like DeepCharts
         const totalVol = rawVol < 200 ? rawVol * 30 : (rawVol < 800 ? rawVol * 6 : rawVol);
-        const rungStep = this._getFootprintRungStep(low, high);
 
         const fp = {};
         const isBull = close >= open;
         const rungs = [];
 
-        // Build sorted descending rungs (high down to low)
-        for (let p = high; p >= low - rungStep * 0.2; p -= rungStep) {
-            const bucketStr = p.toFixed(high >= 1000 ? 2 : (high >= 1 ? 4 : 5));
+        // Build discrete quantized rungs only between low and high
+        const qLow = Math.floor(low / rungStep) * rungStep;
+        const qHigh = Math.ceil(high / rungStep) * rungStep;
+
+        for (let p = qHigh; p >= qLow - rungStep * 0.1; p -= rungStep) {
+            const bucketStr = this._toFootprintBucket(p, rungStep);
             rungs.push({ price: p, key: bucketStr });
         }
         if (rungs.length === 0) {
-            const key = close.toFixed(high >= 1000 ? 2 : (high >= 1 ? 4 : 5));
+            const key = this._toFootprintBucket(close, rungStep);
             rungs.push({ price: close, key });
         }
 
-        // Intra-bar volume profile: Bell-shaped curve with peak near POC
+        // Intra-bar auction volume profile across the full candle (top to bottom):
+        // Sierra Chart / Exocharts distribution: Peak at POC (value area), smoothly tapering
+        // to high and low wicks, so EVERY level reached by the candle has auction volume.
         const pocPrice = isBull ? (open * 0.35 + close * 0.65) : (open * 0.65 + close * 0.35);
+        const candleRange = Math.max(rungStep * 2, high - low);
+
         let sumWeights = 0;
         const weights = rungs.map(r => {
             const dist = Math.abs(r.price - pocPrice);
-            const w = Math.exp(-Math.pow(dist / (rungStep * 2.2 + 0.000001), 1.5));
+            const u = dist / (candleRange * 0.45 + 0.0001);
+            // Bell curve with baseline at the extreme wicks so full candle is filled top to bottom
+            const w = 0.15 + 0.85 * Math.exp(-2.2 * u * u);
             sumWeights += w;
             return w;
         });
 
         rungs.forEach((r, idx) => {
-            const rungVol = Math.max(12, Math.round(totalVol * (weights[idx] / (sumWeights || 1))));
+            const w = weights[idx];
+            if (w <= 0 || sumWeights <= 0) return;
+            const calcVol = Math.max(2, Math.round(totalVol * (w / sumWeights)));
+            const rungVol = calcVol;
             let buyRatio = isBull ? 0.54 : 0.46;
-            if (r.price > pocPrice) buyRatio += 0.12;
-            else buyRatio -= 0.12;
+            if (r.price > pocPrice) buyRatio += 0.10;
+            else buyRatio -= 0.10;
 
             // Micro-variance for natural market order flow
             const pseudoRand = (Math.sin(r.price * 10000 + idx) + 1) / 2;
-            buyRatio += (pseudoRand - 0.5) * 0.25;
-            buyRatio = Math.max(0.14, Math.min(0.86, buyRatio));
+            buyRatio += (pseudoRand - 0.5) * 0.22;
+            buyRatio = Math.max(0.12, Math.min(0.88, buyRatio));
 
             const askVol = Math.max(1, Math.round(rungVol * buyRatio));
             const bidVol = Math.max(1, Math.round(rungVol * (1 - buyRatio)));
@@ -2079,29 +2681,390 @@ class OrderFlowChart {
         });
 
         bar.footprint = fp;
+        bar._microstructureDirty = true;
         return fp;
     }
 
-    addTick(price, bidVol, askVol, size, side) {
-        if (this.bars.length === 0) return;
+    _calculateFootprintMicrostructure(bar) {
+        if (!bar) return null;
+        if (bar._microstructure && !bar._microstructureDirty) {
+            return bar._microstructure;
+        }
+
+        const fp = this._ensureBarFootprint(bar);
+        const keys = Object.keys(fp || {});
+        if (keys.length === 0) {
+            bar._microstructure = {
+                rungs: [],
+                pocKey: null,
+                maxRungVol: 1,
+                maxDeltaMagnitude: 1,
+                barTotalBid: 0,
+                barTotalAsk: 0,
+                barTotalVolume: 0,
+                barDelta: 0,
+                deltaPercent: 0,
+                vahPrice: Number(bar.high || 0),
+                valPrice: Number(bar.low || 0),
+                stackedBuyZones: [],
+                stackedSellZones: [],
+                unfinishedHigh: false,
+                unfinishedLow: false
+            };
+            bar._microstructureDirty = false;
+            return bar._microstructure;
+        }
+
+        // Sort ascending by price for diagonal auction comparison
+        const parsedKeys = keys.map(k => ({ key: k, price: parseFloat(k) })).filter(item => !isNaN(item.price));
+        parsedKeys.sort((a, b) => a.price - b.price);
+
+        const rungs = [];
+        let barTotalBid = 0;
+        let barTotalAsk = 0;
+        let pocKey = null;
+        let maxRungVol = 1;
+        let maxDeltaMagnitude = 1;
+
+        parsedKeys.forEach(p => {
+            const item = fp[p.key] || { bid: 0, ask: 0 };
+            const bid = Math.round(Number(item.bid) || 0);
+            const ask = Math.round(Number(item.ask) || 0);
+            const total = bid + ask;
+            if (total <= 0) return; // Sparse footprint: skip untraded price levels
+            const delta = ask - bid;
+            barTotalBid += bid;
+            barTotalAsk += ask;
+
+            if (total > maxRungVol) {
+                maxRungVol = total;
+                pocKey = p.key;
+            }
+            if (Math.abs(delta) > maxDeltaMagnitude) {
+                maxDeltaMagnitude = Math.abs(delta);
+            }
+
+            rungs.push({
+                price: p.price,
+                key: p.key,
+                bid,
+                ask,
+                total,
+                delta,
+                isBuyImbalance: false,
+                isSellImbalance: false
+            });
+        });
+
+        // 1. Diagonal Auction Imbalances
+        // Institutional crossing compares Ask[k] vs Bid[k-1] (buyers lifting offer)
+        // and Bid[k-1] vs Ask[k] (sellers hitting bid)
+        const ratio = this.imbalanceRatio || 3.0;
+        const minVol = this.minImbalanceVolume || 10;
+
+        for (let k = 0; k < rungs.length; k++) {
+            const ask = rungs[k].ask;
+            const bidBelow = (k > 0) ? rungs[k - 1].bid : 0;
+            if (ask >= minVol) {
+                if (bidBelow === 0 || ask >= bidBelow * ratio) {
+                    rungs[k].isBuyImbalance = true;
+                }
+            }
+
+            if (k > 0) {
+                const bid = rungs[k - 1].bid;
+                const askAbove = rungs[k].ask;
+                if (bid >= minVol) {
+                    if (askAbove === 0 || bid >= askAbove * ratio) {
+                        rungs[k - 1].isSellImbalance = true;
+                    }
+                }
+            }
+        }
+
+        // 2. Stacked Imbalances (>= threshold consecutive rungs)
+        const threshold = this.stackedImbalanceThreshold || 3;
+        const stackedBuyZones = [];
+        const stackedSellZones = [];
+
+        let bRun = 0, bStart = -1;
+        let sRun = 0, sStart = -1;
+
+        for (let k = 0; k < rungs.length; k++) {
+            if (rungs[k].isBuyImbalance) {
+                if (bRun === 0) bStart = k;
+                bRun++;
+            } else {
+                if (bRun >= threshold && bStart >= 0) {
+                    stackedBuyZones.push({
+                        priceLow: rungs[bStart].price,
+                        priceHigh: rungs[k - 1].price
+                    });
+                }
+                bRun = 0;
+                bStart = -1;
+            }
+
+            if (rungs[k].isSellImbalance) {
+                if (sRun === 0) sStart = k;
+                sRun++;
+            } else {
+                if (sRun >= threshold && sStart >= 0) {
+                    stackedSellZones.push({
+                        priceLow: rungs[sStart].price,
+                        priceHigh: rungs[k - 1].price
+                    });
+                }
+                sRun = 0;
+                sStart = -1;
+            }
+        }
+        if (bRun >= threshold && bStart >= 0) {
+            stackedBuyZones.push({
+                priceLow: rungs[bStart].price,
+                priceHigh: rungs[rungs.length - 1].price
+            });
+        }
+        if (sRun >= threshold && sStart >= 0) {
+            stackedSellZones.push({
+                priceLow: rungs[sStart].price,
+                priceHigh: rungs[rungs.length - 1].price
+            });
+        }
+
+        // 3. Unfinished Auction Detection
+        // 3. Unfinished Auction Detection (Strict volume threshold)
+        let unfinishedHigh = false;
+        let unfinishedLow = false;
+        if (rungs.length >= 2) {
+            const topRung = rungs[rungs.length - 1];
+            const botRung = rungs[0];
+            if (topRung.ask > 0 && topRung.bid > 0) unfinishedHigh = true;
+            if (botRung.bid > 0 && botRung.ask > 0) unfinishedLow = true;
+            const minVol = (this.minImbalanceVolume || 10) * 1.5;
+            if (topRung.ask >= minVol && topRung.bid >= minVol) unfinishedHigh = true;
+            if (botRung.bid >= minVol && botRung.ask >= minVol) unfinishedLow = true;
+        }
+
+        // 4. 70% Value Area
+        const totalBarVol = barTotalBid + barTotalAsk;
+        let vahPrice = Number(bar.high || 0);
+        let valPrice = Number(bar.low || 0);
+
+        if (rungs.length > 0 && totalBarVol > 0) {
+            let pIdx = rungs.findIndex(r => r.key === pocKey);
+            if (pIdx === -1) pIdx = Math.floor(rungs.length / 2);
+
+            const targetVA = totalBarVol * 0.70;
+            let vaSum = rungs[pIdx] ? rungs[pIdx].total : 0;
+            let up = pIdx + 1;
+            let down = pIdx - 1;
+
+            while (vaSum < targetVA && (up < rungs.length || down >= 0)) {
+                const upVol = (up < rungs.length) ? rungs[up].total : 0;
+                const downVol = (down >= 0) ? rungs[down].total : 0;
+                if (upVol >= downVol && up < rungs.length) {
+                    vaSum += upVol;
+                    up++;
+                } else if (down >= 0) {
+                    vaSum += downVol;
+                    down--;
+                } else {
+                    break;
+                }
+            }
+            const topIdx = Math.min(rungs.length - 1, Math.max(0, up - 1));
+            const botIdx = Math.max(0, Math.min(rungs.length - 1, down + 1));
+            vahPrice = rungs[topIdx].price;
+            valPrice = rungs[botIdx].price;
+        }
+
+        const barDelta = barTotalAsk - barTotalBid;
+        bar._microstructure = {
+            rungs,
+            pocKey,
+            maxRungVol,
+            maxDeltaMagnitude,
+            barTotalBid,
+            barTotalAsk,
+            barTotalVolume: totalBarVol,
+            barDelta,
+            deltaPercent: totalBarVol > 0 ? (barDelta / totalBarVol) * 100 : 0,
+            vahPrice,
+            valPrice,
+            stackedBuyZones,
+            stackedSellZones,
+            unfinishedHigh,
+            unfinishedLow
+        };
+        bar._microstructureDirty = false;
+        return bar._microstructure;
+    }
+
+    _computeCumulativeDelta() {
+        if (!this.bars || this.bars.length === 0) return;
+        let running = 0;
+        for (let i = 0; i < this.bars.length; i++) {
+            const b = this.bars[i];
+            const ms = this._calculateFootprintMicrostructure(b);
+            running += (ms ? ms.barDelta : 0);
+            b.cumDelta = running;
+            if (b.minDelta === undefined) b.minDelta = Math.min(0, ms ? ms.barDelta : 0);
+            if (b.maxDelta === undefined) b.maxDelta = Math.max(0, ms ? ms.barDelta : 0);
+        }
+    }
+
+    addTick(price, bidVol, askVol, size, side, authBar, tickTimestamp) {
         if (this.replayActive) return;
         // Live ticks must never mutate the chart while a backtest is active,
         // even during select mode (replayActive is false there).
         if (window.isBacktestMode && window.isBacktestMode()) return;
-        const lastBar = this.bars[this.bars.length - 1];
 
-        lastBar.high = Math.max(lastBar.high, price);
-        lastBar.low = Math.min(lastBar.low, price);
-        lastBar.close = price;
+        price = Number(price);
+        if (isNaN(price) || price <= 0) return;
 
-        // Maintain footprint profile
-        if (!lastBar.footprint) lastBar.footprint = {};
+        // Outlier & cross-symbol isolation protection:
+        // Reject ticks with extreme deviation (>25%) from current candle close to prevent cross-symbol pollution
+        if (this.bars && this.bars.length > 0) {
+            const curClose = Number(this.bars[this.bars.length - 1].close);
+            if (curClose > 0 && Math.abs(price - curClose) / curClose > 0.25) {
+                console.warn(`[Chart] Dropped outlier tick: ${price} for ${this.symbol} (current close: ${curClose})`);
+                return;
+            }
+        }
+
+        // 1. Resolve tick timestamp
+        let tickMs = 0;
+        if (tickTimestamp) {
+            tickMs = typeof tickTimestamp === 'number' ? tickTimestamp : Date.parse(tickTimestamp);
+        } else if (authBar && (authBar.time || authBar.timestamp)) {
+            const tVal = authBar.time || authBar.timestamp;
+            tickMs = typeof tVal === 'number' ? (tVal < 1e11 ? tVal * 1000 : tVal) : Date.parse(tVal);
+        }
+        if (!tickMs || isNaN(tickMs)) tickMs = Date.now();
+
+        const tf = (this.timeframe || '1m').toString().toLowerCase().trim();
+        const isTick = tf.endsWith('t') || tf.includes('tick');
+        const isRange = tf.endsWith('r') || tf.includes('range');
+        const tfMs = this.getTimeframeMs(this.timeframe);
+
+        const pad = (n) => String(n).padStart(2, '0');
+        const tradeSize = Number(size) || 1;
+
+        // If bars array is empty, bootstrap the first forming bar
+        if (!this.bars || this.bars.length === 0) {
+            const bucketMs = tfMs > 0 ? Math.floor(tickMs / tfMs) * tfMs : tickMs;
+            const d = new Date(bucketMs);
+            const tsStr = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:00`;
+            const firstBar = {
+                timestamp: tsStr,
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: tradeSize,
+                _tickCount: 1,
+                footprint: {}
+            };
+            this._ensureBarFootprint(firstBar);
+            this.bars = [firstBar];
+            this.recalculateIndicators();
+            this.requestRedraw();
+            return;
+        }
+
+        let lastBar = this.bars[this.bars.length - 1];
+
+        // 2. Deterministic Bar Rollover Check (Institutional Sierra Chart / REA Benchmark)
+        let needNewBar = false;
+        let newBarTimestamp = '';
+
+        if (isTick) {
+            const targetTicks = parseInt(tf, 10) || 10;
+            if ((lastBar._tickCount || 0) >= targetTicks) {
+                needNewBar = true;
+                const d = new Date(tickMs);
+                newBarTimestamp = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+            }
+        } else if (isRange) {
+            const targetRanges = parseInt(tf, 10) || 10;
+            const pipSize = this.symbol && this.symbol.includes('JPY') ? 0.01 : (price > 500 ? 1.0 : 0.0001);
+            const targetSpread = targetRanges * pipSize;
+            if (lastBar.open !== undefined && Math.abs(price - lastBar.open) >= targetSpread) {
+                needNewBar = true;
+                const d = new Date(tickMs);
+                newBarTimestamp = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+            }
+        } else if (tfMs > 0) {
+            const currentBucketMs = Math.floor(tickMs / tfMs) * tfMs;
+            let lastBarMs = 0;
+            if (lastBar && lastBar.timestamp) {
+                let tsStr = String(lastBar.timestamp).trim();
+                if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(tsStr)) {
+                    const today = new Date().toISOString().slice(0, 10);
+                    tsStr = `${today}T${tsStr}`;
+                }
+                tsStr = tsStr.replace(' ', 'T');
+                if (!tsStr.endsWith('Z') && !tsStr.includes('+')) tsStr += 'Z';
+                const p = Date.parse(tsStr);
+                if (!isNaN(p)) {
+                    lastBarMs = Math.floor(p / tfMs) * tfMs;
+                }
+            }
+            if (lastBarMs > 0 && currentBucketMs > lastBarMs) {
+                needNewBar = true;
+                const d = new Date(currentBucketMs);
+                newBarTimestamp = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:00`;
+            }
+        }
+
+        if (needNewBar) {
+            // Finalize & seal the previous bar
+            if (lastBar) {
+                this._calculateFootprintMicrostructure(lastBar);
+                lastBar._microstructureDirty = false;
+            }
+            // Spawn brand new candle: Open is strictly and immutably set to first trade price
+            const newBar = {
+                timestamp: newBarTimestamp,
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: tradeSize,
+                _tickCount: 1,
+                footprint: {}
+            };
+            this._ensureBarFootprint(newBar);
+            this.bars.push(newBar);
+            if (this.bars.length > 2000) this.bars.shift();
+            lastBar = newBar;
+            this.recalculateIndicators();
+        } else {
+            // In the forming candle:
+            // RULE: Open price is immutable once set on first trade! Never overwrite it!
+            if (lastBar.open === undefined || lastBar.open === null || isNaN(lastBar.open)) {
+                if (authBar && (authBar.bar_open !== undefined || authBar.open !== undefined)) {
+                    const bOpen = Number(authBar.bar_open ?? authBar.open);
+                    lastBar.open = (!isNaN(bOpen) && bOpen > 0) ? bOpen : price;
+                } else {
+                    lastBar.open = price;
+                }
+            }
+            lastBar.high = Math.max(Number(lastBar.high) || price, price);
+            lastBar.low = Math.min(Number(lastBar.low) || price, price);
+            lastBar.close = price;
+            lastBar.volume = (Number(lastBar.volume) || 0) + tradeSize;
+            lastBar._tickCount = (lastBar._tickCount || 0) + 1;
+        }
+
+        // 3. Maintain live footprint rungs
+        this._ensureBarFootprint(lastBar);
         const rungStep = this._getFootprintRungStep(Number(lastBar.low), Number(lastBar.high));
         const bucket = this._toFootprintBucket(price, rungStep);
         if (!lastBar.footprint[bucket]) {
             lastBar.footprint[bucket] = { bid: 0, ask: 0 };
         }
-        const tradeSize = Number(size) || 1;
         const s = (side || '').toUpperCase();
         if (s === 'BUY' || s === 'ASK') {
             lastBar.footprint[bucket].ask += tradeSize;
@@ -2114,6 +3077,7 @@ class OrderFlowChart {
                 lastBar.footprint[bucket].bid += tradeSize;
             }
         }
+        lastBar._microstructureDirty = true;
 
         this.indicators.updateAll(this.bars.length - 1, this.bars);
 
@@ -2124,6 +3088,7 @@ class OrderFlowChart {
         if (window.workspaceUIBridgeInstance && typeof window.workspaceUIBridgeInstance.updateActiveTabMetrics === 'function') {
             window.workspaceUIBridgeInstance.updateActiveTabMetrics();
         }
+        this.requestRedraw();
     }
 
     resampleBars(rawBars, targetTf) {
@@ -2228,6 +3193,7 @@ class OrderFlowChart {
                     low: b.low,
                     close: b.close,
                     volume: b.volume || 0,
+                    footprint: b.footprint ? JSON.parse(JSON.stringify(b.footprint)) : {},
                     _bucketTime: bucketTime
                 };
             } else {
@@ -2235,6 +3201,14 @@ class OrderFlowChart {
                 currentBucket.low = Math.min(currentBucket.low, b.low);
                 currentBucket.close = b.close;
                 currentBucket.volume += (b.volume || 0);
+                if (b.footprint && typeof b.footprint === 'object') {
+                    if (!currentBucket.footprint) currentBucket.footprint = {};
+                    for (const [k, v] of Object.entries(b.footprint)) {
+                        if (!currentBucket.footprint[k]) currentBucket.footprint[k] = { bid: 0, ask: 0 };
+                        currentBucket.footprint[k].bid += (v.bid || 0);
+                        currentBucket.footprint[k].ask += (v.ask || 0);
+                    }
+                }
             }
         }
         if (currentBucket) {
@@ -2247,6 +3221,9 @@ class OrderFlowChart {
     fetchHistoricalData() {
         const symbol = this.symbol || 'EURUSD';
         const tf = this.timeframe || '1m';
+        if (this.showLiquidityHeatmap) {
+            this.fetchDepthHistory();
+        }
         fetch(`http://localhost:8000/api/v1/history?symbol=${symbol}&timeframe=${tf}&outputsize=2000`)
             .then(res => res.json())
             .then(data => {
@@ -2254,9 +3231,78 @@ class OrderFlowChart {
                 // NOT overwrite the replay chart with live/latest history.
                 if (window.isBacktestMode && window.isBacktestMode()) return;
                 if (data.status === 'success' && data.bars && data.bars.length > 0) {
-                    const shouldFit = !this.bars || this.bars.length === 0 || this._forceFitNext;
+                    const shouldFit = (!this.bars || this.bars.length === 0 || this._forceFitNext) && !this.viewport.manualScale;
                     this._forceFitNext = false;
-                    this.bars = this.resampleBars(data.bars, this.timeframe);
+                    const incomingBars = this.resampleBars(data.bars, this.timeframe);
+
+                    // Intelligent reconciliation: Preserve accumulated footprint profiles & live forming candle
+                    if (this.bars && this.bars.length > 0 && incomingBars && incomingBars.length > 0) {
+                        const tfMs = this.getTimeframeMs(this.timeframe) || 60000;
+                        const parseTimeMs = (ts) => {
+                            if (!ts) return 0;
+                            if (typeof ts === 'number') return ts < 1e11 ? ts * 1000 : ts;
+                            let s = String(ts).trim().replace(' ', 'T');
+                            if (!s.endsWith('Z') && !s.includes('+')) s += 'Z';
+                            const ms = Date.parse(s);
+                            return isNaN(ms) ? 0 : ms;
+                        };
+                        const getBucketKey = (ts) => {
+                            const ms = parseTimeMs(ts);
+                            return ms > 0 ? (tfMs > 0 ? Math.floor(ms / tfMs) * tfMs : ms) : 0;
+                        };
+
+                        const existingMap = new Map();
+                        this.bars.forEach(b => {
+                            if (b && b.timestamp) {
+                                existingMap.set(b.timestamp, b);
+                                const bk = getBucketKey(b.timestamp);
+                                if (bk > 0) existingMap.set(bk, b);
+                            }
+                        });
+
+                        incomingBars.forEach((nb, idx) => {
+                            const isLast = (idx === incomingBars.length - 1);
+                            const nbKey = getBucketKey(nb.timestamp);
+                            const ob = existingMap.get(nb.timestamp) || (nbKey > 0 ? existingMap.get(nbKey) : null);
+                            if (ob) {
+                                // Transfer preserved footprint & microstructure
+                                if (ob.footprint && Object.keys(ob.footprint).length > 0) {
+                                    nb.footprint = ob.footprint;
+                                }
+                                if (ob._microstructure) {
+                                    nb._microstructure = ob._microstructure;
+                                }
+                                if (ob._microstructureDirty !== undefined) {
+                                    nb._microstructureDirty = ob._microstructureDirty;
+                                }
+
+                                if (isLast) {
+                                    // Merge live forming candle bounds so live trades & fixed open are not wiped
+                                    if (ob.open !== undefined && ob.open !== null && !isNaN(ob.open)) {
+                                        nb.open = ob.open;
+                                    }
+                                    nb.high = Math.max(Number(nb.high) || 0, Number(ob.high) || 0);
+                                    nb.low = Math.min(Number(nb.low) || Infinity, Number(ob.low) || Infinity);
+                                    if (ob.close != null) nb.close = ob.close;
+                                    nb.volume = Math.max(Number(nb.volume) || 0, Number(ob.volume) || 0);
+                                    if (ob._tickCount) nb._tickCount = ob._tickCount;
+                                }
+                            }
+                        });
+
+                        // If client already formed a newer candle that server klines lag behind, preserve it
+                        const lastExisting = this.bars[this.bars.length - 1];
+                        const lastIncoming = incomingBars[incomingBars.length - 1];
+                        if (lastExisting && lastIncoming) {
+                            const extBucket = getBucketKey(lastExisting.timestamp);
+                            const incBucket = getBucketKey(lastIncoming.timestamp);
+                            if (extBucket > incBucket) {
+                                incomingBars.push(lastExisting);
+                            }
+                        }
+                    }
+
+                    this.bars = incomingBars;
                     this.recalculateIndicators();
                     if (typeof window.updateIndicatorLegend === 'function') {
                         window.updateIndicatorLegend();
@@ -2264,10 +3310,10 @@ class OrderFlowChart {
                     if (window.workspaceUIBridgeInstance && typeof window.workspaceUIBridgeInstance.updateActiveTabMetrics === 'function') {
                         window.workspaceUIBridgeInstance.updateActiveTabMetrics();
                     }
-                    this.fitToScreen();
                     if (shouldFit) {
-                        this.fitToScreen();
+                        this.fitToScreen(true);
                     }
+                    this.requestRedraw();
                 } else {
                     // No real data available — keep existing bars, show status.
                     if (typeof window.setStatus === 'function') {
@@ -2300,18 +3346,27 @@ class OrderFlowChart {
                 this.canvas.height = h;
                 this.viewport.chartWidth = w;
                 this.viewport.chartHeight = h;
-                if (this.bars && this.bars.length > 0 && this.viewport.autoScale) {
                 if ((!this.bars || this.bars.length === 0 || !this.viewport.pixelsPerBar || this.viewport.pixelsPerBar <= 0) && this.viewport.autoScale) {
                     this.fitToScreen();
                 }
+                this.needsRedraw = true;
             }
         }
     }
 
     setupListeners() {
-        window.addEventListener('resize', () => {
-            this.resizeCanvas();
-        });
+        if (typeof ResizeObserver !== 'undefined' && this.canvas) {
+            this._resizeObserver = new ResizeObserver(() => {
+                this.resizeCanvas();
+                this.needsRedraw = true;
+            });
+            this._resizeObserver.observe(this.canvas);
+        } else {
+            window.addEventListener('resize', () => {
+                this.resizeCanvas();
+                this.needsRedraw = true;
+            });
+        }
 
         window.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -2329,6 +3384,28 @@ class OrderFlowChart {
             const rect = this.canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
+
+            // TradingView Price / Time scale dragging
+            if (mouseX >= this.plotWidth && mouseY < this.mainPlotHeight) {
+                this.interactionState = 'DraggingPriceScale';
+                this.startY = e.clientY;
+                this.lastY = e.clientY;
+                this.startMouseY = mouseY;
+                this.startPriceAnchor = this.yToPrice(mouseY);
+                this.startPixelsPerPrice = this.viewport.pixelsPerPrice;
+                this.viewport.autoScale = false;
+                this.viewport.manualScale = true;
+                return;
+            }
+            if (mouseY >= this.mainPlotHeight && mouseX < this.plotWidth) {
+                this.interactionState = 'DraggingTimeScale';
+                this.startX = e.clientX;
+                this.lastX = e.clientX;
+                this.startMouseX = mouseX;
+                this.startBarAnchor = this.slotAtX(mouseX);
+                this.startPixelsPerBar = this.viewport.pixelsPerBar;
+                return;
+            }
 
             if (mouseX >= this.plotWidth || mouseY >= this.mainPlotHeight) return;
 
@@ -2424,6 +3501,9 @@ class OrderFlowChart {
                 this.startY = e.clientY;
                 this.startCenterBar = this.viewport.centerBarIndex;
                 this.startCenterPrice = this.viewport.centerPrice;
+                this.panVelocityX = 0;
+                this.panVelocityY = 0;
+                this._panHistory = [{ time: performance.now(), x: e.clientX, y: e.clientY }];
                 this.viewport.autoScale = false;
                 this.viewport.manualScale = true;
                 if (this.replayActive) {
@@ -2443,6 +3523,7 @@ class OrderFlowChart {
             this.crosshairActive = true;
             this.crosshairX = mouseX;
             this.crosshairY = mouseY;
+            this.needsRedraw = true; // Crucial: ensures silky smooth 60 FPS crosshair & tooltip tracking
 
             const chartCoords = this.screenToChart(mouseX, mouseY);
             const snapped = this.drawings.snapping.snap(chartCoords.barIndex, chartCoords.price, this.bars);
@@ -2470,10 +3551,44 @@ class OrderFlowChart {
             if (hoverLine) {
                 this.canvas.style.cursor = 'ns-resize';
             } else if (this.interactionState === 'Idle') {
-                this.canvas.style.cursor = this.activeDrawingTool !== 'cursor' ? 'crosshair' : '';
+                if (mouseX >= this.plotWidth && mouseY < this.mainPlotHeight) {
+                    this.canvas.style.cursor = 'ns-resize';
+                } else if (mouseY >= this.mainPlotHeight && mouseX < this.plotWidth) {
+                    this.canvas.style.cursor = 'ew-resize';
+                } else {
+                    this.canvas.style.cursor = this.activeDrawingTool !== 'cursor' ? 'crosshair' : '';
+                }
             }
 
-            if (this.interactionState === 'DraggingOrderLine' && this._draggingOrderLine) {
+            if (this.interactionState === 'DraggingPriceScale') {
+                const dy = e.clientY - this.lastY;
+                this.lastY = e.clientY;
+                const factor = Math.max(0.5, Math.min(1.5, 1.0 - (dy * 0.006)));
+                const currentPrice = Math.max(0.0001, Math.abs(this.viewport.centerPrice || 1.0));
+                const plotH = Math.max(100, this.mainPlotHeight || 450);
+                const minPpp = Math.max(1e-6, plotH / (currentPrice * 10.0));
+                const maxPpp = 1e8;
+                this.viewport.pixelsPerPrice = Math.max(minPpp, Math.min(this.viewport.pixelsPerPrice * factor, maxPpp));
+                if (this.startPriceAnchor !== undefined && this.startPriceAnchor !== null) {
+                    const centerY = this.getEffectiveMainPlotHeight() / 2.0;
+                    this.viewport.centerPrice = this.startPriceAnchor + (this.startMouseY - centerY) / this.viewport.pixelsPerPrice;
+                }
+                this.viewport.autoScale = false;
+                this.viewport.manualScale = true;
+                this.needsRedraw = true;
+                return;
+            } else if (this.interactionState === 'DraggingTimeScale') {
+                const dx = e.clientX - this.lastX;
+                this.lastX = e.clientX;
+                const factor = Math.max(0.5, Math.min(1.5, 1.0 + (dx * 0.006)));
+                const maxBarWidth = this.chartType === 'footprint' ? 180.0 : 120.0;
+                this.viewport.pixelsPerBar = Math.max(1.0, Math.min(this.viewport.pixelsPerBar * factor, maxBarWidth));
+                if (this.startBarAnchor !== undefined && this.startBarAnchor !== null) {
+                    this.viewport.centerBarIndex = this.startBarAnchor - (this.startMouseX - this.plotWidth / 2.0) / this.viewport.pixelsPerBar;
+                }
+                this.needsRedraw = true;
+                return;
+            } else if (this.interactionState === 'DraggingOrderLine' && this._draggingOrderLine) {
                 const order = this.replayOrders.get(this._draggingOrderLine.ticket);
                 if (order) {
                     if (this._draggingOrderLine.type === 'tp') {
@@ -2482,16 +3597,24 @@ class OrderFlowChart {
                         order.slPrice = chartCoords.price;
                     }
                 }
+                this.needsRedraw = true;
             } else if (this.interactionState === 'Panning') {
                 const deltaX = e.clientX - this.startX;
                 const deltaY = e.clientY - this.startY;
                 this.viewport.centerBarIndex = this.startCenterBar - deltaX / this.viewport.pixelsPerBar;
                 this.viewport.centerPrice = this.startCenterPrice + deltaY / this.viewport.pixelsPerPrice;
+                const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                if (!this._panHistory) this._panHistory = [];
+                this._panHistory.push({ time: now, x: e.clientX, y: e.clientY });
+                if (this._panHistory.length > 5) this._panHistory.shift();
+                this.needsRedraw = true;
             } else if (this.interactionState === 'Drawing' && this.drawings.selectedDrawing) {
                 this.drawings.selectedDrawing.endBar = snapped.barIndex;
                 this.drawings.selectedDrawing.endPrice = snapped.price;
+                this.needsRedraw = true;
             } else if (this.interactionState === 'DraggingHandle' && this.drawings.selectedDrawing) {
                 this.drawings.selectedDrawing.resize(this.draggedHandleId, snapped.barIndex, snapped.price);
+                this.needsRedraw = true;
             } else if (this.interactionState === 'MovingDrawing' && this.drawings.selectedDrawing) {
                 const startPoint = this.screenToChart(this.startX, this.startY);
                 const deltaBar = chartCoords.barIndex - startPoint.barIndex;
@@ -2500,6 +3623,7 @@ class OrderFlowChart {
                 this.drawings.selectedDrawing.startPrice = this.initialMovePrice + deltaPrice;
                 this.drawings.selectedDrawing.endBar = this.initialAnchorBar + deltaBar;
                 this.drawings.selectedDrawing.endPrice = this.initialAnchorPrice + deltaPrice;
+                this.needsRedraw = true;
             }
         });
 
@@ -2546,8 +3670,23 @@ class OrderFlowChart {
                     endPoint.price
                 ));
             }
+
+            if (this.interactionState === 'Panning' && this._panHistory && this._panHistory.length >= 2) {
+                const pFirst = this._panHistory[0];
+                const pLast = this._panHistory[this._panHistory.length - 1];
+                const dt = pLast.time - pFirst.time;
+                if (dt > 10 && dt < 250) {
+                    const vx = (pLast.x - pFirst.x) / dt;
+                    const vy = (pLast.y - pFirst.y) / dt;
+                    this.panVelocityX = Math.max(-30, Math.min(30, vx * 12));
+                    this.panVelocityY = Math.max(-30, Math.min(30, vy * 12));
+                }
+                this._panHistory = [];
+            }
+
             this.interactionState = 'Idle';
             this.draggedHandleId = null;
+            this.needsRedraw = true;
         };
 
         this.canvas.addEventListener('mouseup', endInteraction);
@@ -2556,9 +3695,23 @@ class OrderFlowChart {
         // (stale lines/labels must never linger).
         this.canvas.addEventListener('mouseleave', () => {
             this.crosshairActive = false;
+            this.needsRedraw = true;
         });
         this.canvas.addEventListener('mouseout', () => {
             this.crosshairActive = false;
+            this.needsRedraw = true;
+        });
+
+        // Double click right price scale to auto-fit / reset autoScale
+        this.canvas.addEventListener('dblclick', (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            if (mouseX >= this.plotWidth) {
+                this.viewport.autoScale = true;
+                this.viewport.manualScale = false;
+                this.fitToScreen(true);
+                this.needsRedraw = true;
+            }
         });
 
         this.canvas.addEventListener('wheel', (e) => {
@@ -2566,8 +3719,10 @@ class OrderFlowChart {
             const rect = this.canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
-            const zoomIn = e.deltaY < 0;
-            const zoomFactor = zoomIn ? 1.1 : 0.9;
+
+            // Clamped smooth normalized exponential zoom step (~2-3% per wheel notch)
+            const delta = Math.max(-60, Math.min(60, e.deltaY));
+            const zoomFactor = Math.exp(-delta * 0.0016);
 
             const timeAxisTop = this.mainPlotHeight + (this.subpanes.length * this.subpaneHeight);
             const overTimeAxis = mouseY >= timeAxisTop;
@@ -2580,15 +3735,13 @@ class OrderFlowChart {
             //    autoscaling (or stays fixed after a manual price zoom).
             if (overPriceAxis) {
                 const priceAnchor = this.yToPrice(mouseY);
-                this.viewport.pixelsPerPrice = Math.max(10.0, Math.min(this.viewport.pixelsPerPrice * zoomFactor, 1000000.0));
                 const currentPrice = Math.max(0.0001, Math.abs(this.viewport.centerPrice || 1.0));
                 const plotH = Math.max(100, this.mainPlotHeight || 450);
                 const minPpp = Math.max(1e-6, plotH / (currentPrice * 10.0));
                 const maxPpp = 1e8;
                 this.viewport.pixelsPerPrice = Math.max(minPpp, Math.min(this.viewport.pixelsPerPrice * zoomFactor, maxPpp));
-                this.viewport.centerPrice = priceAnchor - (this.mainPlotHeight / 2.0 - mouseY) / this.viewport.pixelsPerPrice;
-                // Manual price scale: autoscale must never overwrite it on
-                // later frames or while new bars stream in.
+                const centerY = this.getEffectiveMainPlotHeight() / 2.0;
+                this.viewport.centerPrice = priceAnchor + (mouseY - centerY) / this.viewport.pixelsPerPrice;
                 this.viewport.autoScale = false;
                 this.viewport.manualScale = true;
             } else {
@@ -2596,25 +3749,28 @@ class OrderFlowChart {
                 // the bar under the mouse stays fixed while spacing changes.
                 const anchorSlot = this.slotAtX(mouseX);
                 const maxBarWidth = this.chartType === 'footprint' ? 180.0 : 120.0;
-                this.viewport.pixelsPerBar = Math.max(4.0, Math.min(this.viewport.pixelsPerBar * zoomFactor, maxBarWidth));
-                this.viewport.pixelsPerBar = Math.max(0.5, Math.min(this.viewport.pixelsPerBar * zoomFactor, maxBarWidth));
+                this.viewport.pixelsPerBar = Math.max(1.0, Math.min(this.viewport.pixelsPerBar * zoomFactor, maxBarWidth));
                 this.viewport.centerBarIndex = anchorSlot - (mouseX - this.plotWidth / 2.0) / this.viewport.pixelsPerBar;
-                if (this.viewport.autoScale) {
+                if (this.viewport.autoScale && !this.viewport.manualScale) {
                     this.runAutoScale();
                 }
             }
-        });
+            this.needsRedraw = true;
+        }, { passive: false });
 
         this.canvas.addEventListener('dblclick', (e) => {
             const rect = this.canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
 
+            if (mouseX >= this.plotWidth) return; // Handled by price scale reset above
+
             if (this.drawings.selectedDrawing && this.drawings.selectedDrawing.type === 'text') {
                 if (this.drawings.selectedDrawing.hitTest(mouseX, mouseY, this)) {
                     const input = prompt("Enter text content:", this.drawings.selectedDrawing.text);
                     if (input !== null) {
                         this.drawings.selectedDrawing.text = input;
+                        this.needsRedraw = true;
                     }
                     return;
                 }
@@ -2674,17 +3830,14 @@ class OrderFlowChart {
         if (isFinite(minPrice) && isFinite(maxPrice)) {
             const spreadEps = (maxPrice > 10.0) ? maxPrice * 0.005 : 0.0020;
             if (minPrice >= maxPrice) {
-                minPrice = minPrice - 0.0020;
-                maxPrice = maxPrice + 0.0020;
                 minPrice = minPrice - spreadEps;
                 maxPrice = maxPrice + spreadEps;
             }
-            const priceRange = maxPrice - minPrice || 0.0020;
             const priceRange = maxPrice - minPrice || spreadEps;
             const padding = priceRange * 0.10;
             const adjustedMin = minPrice - padding;
             const adjustedMax = maxPrice + padding;
-            const plotH = Math.max(100, this.mainPlotHeight);
+            const plotH = Math.max(100, this.getEffectiveMainPlotHeight());
             this.viewport.centerPrice = (adjustedMin + adjustedMax) / 2.0;
             this.viewport.pixelsPerPrice = plotH / (adjustedMax - adjustedMin);
         }
@@ -2692,13 +3845,55 @@ class OrderFlowChart {
 
     animationLoop() {
         if (!this.canvas) return;
-        this.resizeCanvas();
-        if (this.viewport.autoScale || (this.replayActive && this.autoAnchorPrice)) {
-            this.runAutoScale();
+        try {
+            if (!this._resizeObserver) {
+                this.resizeCanvas();
+            }
+            if (this.viewport.autoScale || (this.replayActive && this.autoAnchorPrice)) {
+                this.runAutoScale();
+            }
+            this.updateVisibleRanges();
+
+            // Display refresh rate tracking (RAF ticks at true monitor refresh rate, ~60 FPS)
+            this.rafCount = (this.rafCount || 0) + 1;
+            const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+            if (!this.lastFpsUpdate) this.lastFpsUpdate = now;
+            if (now - this.lastFpsUpdate >= 1000) {
+                this.fps = Math.round((this.rafCount * 1000) / (now - this.lastFpsUpdate));
+                this.rafCount = 0;
+                this.lastFpsUpdate = now;
+            }
+
+            // Kinetic Panning (Inertia Decay Physics)
+            if (Math.abs(this.panVelocityX) > 0.04 || Math.abs(this.panVelocityY) > 0.04) {
+                this.viewport.centerBarIndex -= this.panVelocityX / this.viewport.pixelsPerBar;
+                this.viewport.centerPrice += this.panVelocityY / this.viewport.pixelsPerPrice;
+                this.panVelocityX *= 0.90;
+                this.panVelocityY *= 0.90;
+                if (Math.abs(this.panVelocityX) <= 0.04) this.panVelocityX = 0;
+                if (Math.abs(this.panVelocityY) <= 0.04) this.panVelocityY = 0;
+                this.needsRedraw = true;
+            }
+
+            if (this.needsRedraw || this.replayActive || this.draggedHandleId || this.isPanning || this.isScaling) {
+                const frameStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                this.draw();
+                this.needsRedraw = false;
+                const drawEnd = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                this.frameTimeMs = drawEnd - frameStart;
+            }
+        } catch (loopErr) {
+            console.error('Chart animation loop recovered from error:', loopErr);
+            try {
+                if (this.ctx) {
+                    this.ctx.restore();
+                    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    this.ctx.globalAlpha = 1.0;
+                }
+            } catch (_) {}
+        } finally {
+            this._rafId = requestAnimationFrame(this.animationLoop);
         }
-        this.updateVisibleRanges();
-        this.draw();
-        requestAnimationFrame(this.animationLoop);
     }
 
     // Render Manager Pipeline
@@ -2718,12 +3913,58 @@ class OrderFlowChart {
         this.ctx.fillRect(0, 0, w, h);
 
         this.drawGrid();
+
+        if (!this.bars || this.bars.length === 0) {
+            this.ctx.save();
+            this.ctx.fillStyle = '#94a3b8';
+            this.ctx.font = '600 15px Inter, -apple-system, sans-serif';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'middle';
+            this.ctx.fillText(
+                `No Market Data for ${this.symbol || 'Instrument'}`,
+                w / 2, h / 2 - 14
+            );
+            this.ctx.fillStyle = '#64748b';
+            this.ctx.font = '12px Inter, -apple-system, sans-serif';
+            this.ctx.fillText(
+                'Select a local instrument (EURUSD, XAUUSD) or toggle MT5 Bridge ON in the top header.',
+                w / 2, h / 2 + 14
+            );
+            this.ctx.restore();
+            this.drawPriceAxis();
+            this.drawTimeAxis();
+            return;
+        }
+
+        if (this.showLiquidityHeatmap) {
+            this.drawLiquidityHeatmap();
+        }
         this.renderChartType();
         
         // Render Overlay indicators (drawn on top of candles)
         this.drawOverlayIndicators();
+
+        // Trapped Trader Absorption Alerts (Bull/Bear traps)
+        if (this.showAbsorptionAlerts !== false) {
+            this.drawAbsorptionMarkers();
+        }
+
+        // Real-Time Trade Volume Bubbles (Volume Aggression)
+        if (this.showVolumeBubbles) {
+            this.drawVolumeBubbles();
+        }
+
+        // Visible Range Volume Profile (VRVP)
+        if (this.showVRVP) {
+            this.drawVRVP();
+        }
+
+        // Options Gamma Exposure (GEX) & Zero Flip Ray
+        if (this.showGEX) {
+            this.drawGEXProfile();
+        }
         
-        // Render Subpane indicators (Volume, RSI, MACD, etc. below candles)
+        // Render Subpane indicators (Volume, RSI, MACD, CVD, EDL below candles)
         this.drawSubpaneIndicators();
 
         this.drawDrawings();
@@ -3039,7 +4280,7 @@ class OrderFlowChart {
 
     setLivePositions(positions) {
         this.livePositions = Array.isArray(positions) ? positions : [];
-        this.draw();
+        this.requestRedraw();
     }
 
     drawLivePositions() {
@@ -3307,18 +4548,28 @@ class OrderFlowChart {
             try { localStorage.setItem('trustledger_active_chart_type', this.chartType); } catch (e) {}
         }
         if (this.chartType === 'footprint') {
-            if (this.viewport.pixelsPerBar < 75) {
-                this.viewport.pixelsPerBar = 80;
-            }
+            const plotW = Math.max(100, this.plotWidth);
+            this.viewport.pixelsPerBar = Math.max(48.0, Math.min(68.0, plotW / 18.0));
             if (this.bars && this.bars.length > 0) {
-                // Focus on the rightmost (recent) bars
-                this.viewport.centerBarIndex = this.bars.length - 1 - (this.plotWidth / 2) / this.viewport.pixelsPerBar;
+                // Focus on the rightmost (recent) bars with a clean 4-bar future margin
+                this.viewport.centerBarIndex = (this.bars.length - 1) - (plotW / 2) / this.viewport.pixelsPerBar + this.viewport.futureMargin;
             }
             if (this.viewport.autoScale) {
                 this.runAutoScale();
             }
         }
-        this.draw();
+        this.requestRedraw();
+    }
+
+    setFootprintMode(mode) {
+        const validModes = ['bid_ask', 'delta', 'volume_profile'];
+        if (validModes.includes(mode)) {
+            this.footprintMode = mode;
+            if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('trustledger_footprint_mode', mode); } catch (e) {}
+            }
+            this.requestRedraw();
+        }
     }
 
     _getVisibleBarRange() {
@@ -3391,144 +4642,1318 @@ class OrderFlowChart {
         const ctx = this.ctx;
         const pixelsPerBar = this.viewport.pixelsPerBar;
 
-        // When zoomed out too far, draw clean candlesticks to prevent overlapping barcode chaos
-        if (pixelsPerBar < 44) {
+        // 3-Tier Semantic Zoom (LOD) - Clean-room Sierra Chart / Rea benchmark
+        // LOD 0 (< 16px): Candlesticks + POC line only (bypasses all rungs & text)
+        // LOD 1 (16px <= pixelsPerBar < 38px): Colored delta/profile rungs, but zero ctx.fillText strings
+        // LOD 2 (>= 38px): Full numerical Bid x Ask / Delta text chips
+        const lod = (pixelsPerBar < 16) ? 0 : (pixelsPerBar < 38 ? 1 : 2);
+        if (lod === 0) {
             this.drawCandlesticks();
             return;
         }
 
-        // Spacious candle width with at least 14px clear margin between adjacent candles
-        const candleWidth = Math.max(38, Math.min(140, pixelsPerBar - 14));
-        const spineWidth = 6;
+        // Ensure cumulative delta and microstructure cache are calculated
+        this._computeCumulativeDelta();
+
+        const footprintPlotHeight = this.getEffectiveMainPlotHeight();
+        const candleWidth = Math.max(14, Math.min(140, pixelsPerBar - (lod === 1 ? 4 : 14)));
+        const spineWidth = Math.max(2, Math.min(6, pixelsPerBar > 30 ? 6 : 3));
+        const fmt = n => {
+            const abs = Math.abs(n);
+            if (abs >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+            if (abs >= 1000) return (n / 1000).toFixed(1) + 'K';
+            return String(Math.round(n));
+        };
+
+        // --- 1. RENDER CANDLES & FOOTPRINT CLUSTERS ---
+        ctx.save();
+        try {
+            // Clip to main price plot area so numbers never bleed offscreen or into headers/footers
+            ctx.beginPath();
+            ctx.rect(0, 0, this.plotWidth, footprintPlotHeight);
+            ctx.clip();
+
+            for (let i = minIdx; i <= maxIdx; i++) {
+                const bar = this.bars[i];
+                if (!bar || bar.gap) continue;
+
+                const open = Number(bar.open), high = Number(bar.high), low = Number(bar.low), close = Number(bar.close);
+                if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close) || high < low) continue;
+
+                const xCenter = this.barToX(i);
+                const xLeft = xCenter - candleWidth / 2;
+                const xRight = xCenter + candleWidth / 2;
+
+                // Strict boundary check: Never render bars that are completely offscreen
+                if (xRight < 0 || xLeft > this.plotWidth) continue;
+
+                const yHigh = this.priceToY(high);
+                const yLow = this.priceToY(low);
+                const yOpen = this.priceToY(open);
+                const yClose = this.priceToY(close);
+
+                const isBullish = close >= open;
+                // Institutional color scheme: Pine Green for Bullish, Crimson Rose for Bearish
+                const spineColor = isBullish ? '#10b981' : '#f43f5e';
+
+                // 1.1 Central Candlestick & Continuous Wick (Sierra Chart / Exocharts Standard)
+                ctx.strokeStyle = spineColor;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(xCenter, yHigh);
+                ctx.lineTo(xCenter, yLow);
+                ctx.stroke();
+
+                // Translucent Candle Body Enclosure
+                const bodyY = Math.min(yOpen, yClose);
+                const bodyH = Math.max(3, Math.abs(yClose - yOpen));
+                ctx.fillStyle = isBullish ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)';
+                ctx.fillRect(xLeft, bodyY, candleWidth, bodyH);
+                ctx.strokeStyle = isBullish ? 'rgba(16, 185, 129, 0.40)' : 'rgba(244, 63, 94, 0.40)';
+                ctx.lineWidth = 1.0;
+                ctx.strokeRect(xLeft, bodyY, candleWidth, bodyH);
+
+                // Left Open / Close bracket accents
+                ctx.fillStyle = spineColor;
+                ctx.fillRect(xLeft, bodyY, 3, bodyH);
+
+                // Retrieve Microstructure state
+                const ms = this._calculateFootprintMicrostructure(bar);
+                if (!ms || ms.rungs.length === 0) continue;
+
+                // 1.2 Unfinished Auction Identification (Poor Highs / Lows)
+                if (this.showUnfinishedAuctions) {
+                    if (ms.unfinishedHigh) {
+                        ctx.font = '700 8px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = '#f43f5e';
+                        ctx.fillText('✕ UNF', xCenter, yHigh - 5);
+                    }
+                    if (ms.unfinishedLow) {
+                        ctx.font = '700 8px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = '#10b981';
+                        ctx.fillText('✕ UNF', xCenter, yLow + 11);
+                    }
+                }
+
+                // 1.3 Stacked Imbalance Aggression Zones (Forward-projected bands)
+                if (this.showStackedZones) {
+                    if (ms.stackedBuyZones && ms.stackedBuyZones.length > 0) {
+                        ms.stackedBuyZones.forEach(z => {
+                            const yT = this.priceToY(z.priceHigh);
+                            const yB = this.priceToY(z.priceLow);
+                            const zH = Math.max(4, Math.abs(yB - yT));
+                            const zY = Math.min(yT, yB);
+
+                            ctx.save();
+                            ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+                            ctx.fillRect(xCenter, zY, Math.min(this.plotWidth - xCenter, pixelsPerBar * 4), zH);
+                            ctx.strokeStyle = 'rgba(16, 185, 129, 0.60)';
+                            ctx.lineWidth = 1.0;
+                            ctx.setLineDash([3, 2]);
+                            ctx.strokeRect(xCenter, zY, Math.min(this.plotWidth - xCenter, pixelsPerBar * 4), zH);
+                            ctx.restore();
+                        });
+                    }
+                    if (ms.stackedSellZones && ms.stackedSellZones.length > 0) {
+                        ms.stackedSellZones.forEach(z => {
+                            const yT = this.priceToY(z.priceHigh);
+                            const yB = this.priceToY(z.priceLow);
+                            const zH = Math.max(4, Math.abs(yB - yT));
+                            const zY = Math.min(yT, yB);
+
+                            ctx.save();
+                            ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+                            ctx.fillRect(xCenter, zY, Math.min(this.plotWidth - xCenter, pixelsPerBar * 4), zH);
+                            ctx.strokeStyle = 'rgba(244, 63, 94, 0.60)';
+                            ctx.lineWidth = 1.0;
+                            ctx.setLineDash([3, 2]);
+                            ctx.strokeRect(xCenter, zY, Math.min(this.plotWidth - xCenter, pixelsPerBar * 4), zH);
+                            ctx.restore();
+                        });
+                    }
+                }
+
+                // 1.4 Centered Cluster Canvas Area
+                const clusterLeft = xLeft + 3;
+                const clusterWidth = candleWidth - 3;
+                const xMid = xCenter;
+                const halfWidth = candleWidth / 2;
+                const rungStep = this._getFootprintRungStep(low, high);
+
+                // 1.5 Draw Horizontal Price Rungs per Footprint Mode
+                ms.rungs.forEach(r => {
+                    const yTop = this.priceToY(r.price + rungStep / 2);
+                    const yBottom = this.priceToY(r.price - rungStep / 2);
+                    const actualH = Math.abs(yBottom - yTop);
+                    const rungH = Math.max(actualH, 3);
+                    const yRung = Math.min(yTop, yBottom);
+
+                    // Skip rungs outside visible wick area
+                    if (yRung + rungH < yHigh - 3 || yRung > yLow + 3) return;
+
+                    const isPOC = (r.key === ms.pocKey);
+                    // Legibility gate (Sierra Chart benchmark): suppress text if rung height < 11px
+                    const showText = (lod === 2 && actualH >= 11);
+
+                    if (this.footprintMode === 'delta') {
+                        // --- MODE 2: DELTA FOOTPRINT ---
+                        const delta = r.delta;
+                        const deltaBarW = Math.max(0, Math.min(halfWidth - 3, (Math.abs(delta) / ms.maxDeltaMagnitude) * (halfWidth - 3)));
+
+                        if (delta > 0) {
+                            ctx.fillStyle = 'rgba(16, 185, 129, 0.30)';
+                            ctx.fillRect(xMid, yRung + 1, deltaBarW, rungH - 2);
+                        } else if (delta < 0) {
+                            ctx.fillStyle = 'rgba(244, 63, 94, 0.30)';
+                            ctx.fillRect(xMid - deltaBarW, yRung + 1, deltaBarW, rungH - 2);
+                        }
+
+                        // Center divider
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+                        ctx.fillRect(xMid - 0.5, yRung + 1, 1, rungH - 2);
+
+                        if (showText) {
+                            const fontSize = Math.min(10, Math.max(8, Math.floor(actualH - 3)));
+                            ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                            ctx.textBaseline = 'middle';
+                            ctx.textAlign = 'center';
+
+                            if (delta > 0) {
+                                ctx.fillStyle = '#10b981';
+                                ctx.fillText(`+${fmt(delta)}`, xMid, yRung + rungH / 2);
+                            } else if (delta < 0) {
+                                ctx.fillStyle = '#f43f5e';
+                                ctx.fillText(fmt(delta), xMid, yRung + rungH / 2);
+                            } else {
+                                ctx.fillStyle = '#64748b';
+                                ctx.fillText('0', xMid, yRung + rungH / 2);
+                            }
+                        }
+
+                    } else if (this.footprintMode === 'volume_profile') {
+                        // --- MODE 3: VOLUME PROFILE FOOTPRINT ---
+                        const volBarW = Math.max(2, Math.min(clusterWidth - 4, (r.total / ms.maxRungVol) * (clusterWidth - 4)));
+
+                        if (isPOC) {
+                            ctx.fillStyle = 'rgba(234, 179, 8, 0.35)'; // Gold for POC
+                        } else {
+                            ctx.fillStyle = isBullish ? 'rgba(59, 130, 246, 0.28)' : 'rgba(168, 85, 247, 0.28)';
+                        }
+                        ctx.fillRect(clusterLeft + 2, yRung + 1, volBarW, rungH - 2);
+
+                        if (showText) {
+                            const fontSize = Math.min(10, Math.max(8, Math.floor(actualH - 3)));
+                            ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                            ctx.textBaseline = 'middle';
+                            ctx.textAlign = 'left';
+                            ctx.fillStyle = isPOC ? '#fbbf24' : '#f0f2f5';
+                            ctx.fillText(fmt(r.total), clusterLeft + 6, yRung + rungH / 2);
+                        }
+
+                    } else {
+                        // --- MODE 1: BID x ASK (DEFAULT INSTITUTIONAL) ---
+                        const bid = r.bid;
+                        const ask = r.ask;
+                        const bidBarW = Math.max(0, Math.min(halfWidth - 3, (bid / ms.maxRungVol) * (halfWidth - 3)));
+                        const askBarW = Math.max(0, Math.min(halfWidth - 3, (ask / ms.maxRungVol) * (halfWidth - 3)));
+
+                        // Bid background bar
+                        ctx.fillStyle = isBullish ? 'rgba(16, 185, 129, 0.18)' : 'rgba(244, 63, 94, 0.18)';
+                        ctx.fillRect(xMid - bidBarW, yRung + 1, bidBarW, rungH - 2);
+
+                        // Ask background bar
+                        ctx.fillStyle = isBullish ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.28)';
+                        ctx.fillRect(xMid, yRung + 1, askBarW, rungH - 2);
+
+                        // Center divider
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+                        ctx.fillRect(xMid - 0.5, yRung + 1, 1, rungH - 2);
+
+                        // Diagonal Imbalance Highlighting (Electric Magenta for aggressive sell, Electric Cyan for aggressive buy)
+                        if (r.isSellImbalance) {
+                            ctx.fillStyle = 'rgba(236, 72, 153, 0.25)';
+                            ctx.fillRect(xLeft, yRung + 1, halfWidth - 2, rungH - 2);
+                        }
+                        if (r.isBuyImbalance) {
+                            ctx.fillStyle = 'rgba(0, 229, 255, 0.25)';
+                            ctx.fillRect(xMid + 2, yRung + 1, halfWidth - 2, rungH - 2);
+                        }
+
+                        if (showText) {
+                            const fontSize = Math.min(10, Math.max(8, Math.floor(actualH - 3)));
+                            ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                            ctx.textBaseline = 'middle';
+                            const textY = yRung + rungH / 2;
+
+                            // Bid Volume (Left half: aligned right towards center)
+                            ctx.textAlign = 'right';
+                            ctx.fillStyle = r.isSellImbalance ? '#ec4899' : '#cbd5e1';
+                            ctx.fillText(fmt(bid), xMid - 4, textY);
+
+                            // Ask Volume (Right half: aligned left away from center)
+                            ctx.textAlign = 'left';
+                            ctx.fillStyle = r.isBuyImbalance ? '#00e5ff' : '#cbd5e1';
+                            ctx.fillText(fmt(ask), xMid + 4, textY);
+                        }
+                    }
+
+                    // Point of Control (POC) Highlight: Outlined in Gold
+                    if (isPOC) {
+                        ctx.strokeStyle = '#eab308';
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeRect(xLeft - 1, yRung, candleWidth + 2, rungH);
+                    }
+                });
+            }
+        } finally {
+            ctx.restore();
+        }
+
+        // --- 2. BAR STATISTICS SUMMARY FOOTER MATRIX (SIERRA / QUANTOWER STYLE) ---
+        if (this.showBarStats && lod === 2) {
+            const tableTop = footprintPlotHeight;
+            const tableH = this.mainPlotHeight - tableTop;
+            const headerW = 75;
+
+            // Background surface
+            ctx.fillStyle = '#131722';
+            ctx.fillRect(0, tableTop, this.plotWidth, tableH);
+
+            // Divider line separating price canvas and statistics matrix
+            ctx.strokeStyle = '#282c37';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, tableTop);
+            ctx.lineTo(this.plotWidth, tableTop);
+            ctx.stroke();
+
+            // Row positions
+            const yDelta = tableTop + 14;
+            const yDeltaPct = tableTop + 28;
+            const yMinMax = tableTop + 42;
+            const yCvd = tableTop + 56;
+            const yVol = tableTop + 68;
+
+            // Left Header Column
+            ctx.fillStyle = '#161922';
+            ctx.fillRect(0, tableTop, headerW, tableH);
+            ctx.strokeStyle = '#282c37';
+            ctx.beginPath();
+            ctx.moveTo(headerW, tableTop);
+            ctx.lineTo(headerW, this.mainPlotHeight);
+            ctx.stroke();
+
+            ctx.font = '700 9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#64748b';
+            ctx.fillText('DELTA', 8, yDelta);
+            ctx.fillText('DELTA %', 8, yDeltaPct);
+            ctx.fillText('MIN/MAX', 8, yMinMax);
+            ctx.fillText('CUM. DELTA', 8, yCvd);
+            ctx.fillText('VOLUME', 8, yVol);
+
+            // Render columns for each visible bar
+            for (let i = minIdx; i <= maxIdx; i++) {
+                const bar = this.bars[i];
+                if (!bar || bar.gap) continue;
+                const xCenter = this.barToX(i);
+                if (xCenter < headerW || xCenter > this.plotWidth) continue;
+
+                // Subtle vertical column divider
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.moveTo(xCenter + candleWidth / 2, tableTop);
+                ctx.lineTo(xCenter + candleWidth / 2, this.mainPlotHeight);
+                ctx.stroke();
+
+                const ms = this._calculateFootprintMicrostructure(bar);
+                if (!ms) continue;
+
+                const delta = ms.barDelta;
+                const deltaColor = delta >= 0 ? '#10b981' : '#f43f5e';
+
+                ctx.font = '600 9.5px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                // Row 1: Delta
+                ctx.fillStyle = deltaColor;
+                ctx.fillText(delta >= 0 ? `+${fmt(delta)}` : fmt(delta), xCenter, yDelta);
+
+                // Row 2: Delta %
+                ctx.fillStyle = deltaColor;
+                ctx.fillText(`${delta >= 0 ? '+' : ''}${ms.deltaPercent.toFixed(1)}%`, xCenter, yDeltaPct);
+
+                // Row 3: Min / Max
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText(`${fmt(bar.maxDelta || 0)}/${fmt(bar.minDelta || 0)}`, xCenter, yMinMax);
+
+                // Row 4: Cumulative Delta (Session CVD)
+                const cvd = bar.cumDelta || 0;
+                ctx.fillStyle = cvd >= 0 ? '#10b981' : '#f43f5e';
+                ctx.fillText(cvd >= 0 ? `+${fmt(cvd)}` : fmt(cvd), xCenter, yCvd);
+
+                // Row 5: Total Volume
+                ctx.fillStyle = '#f0f2f5';
+                ctx.fillText(fmt(ms.barTotalVolume), xCenter, yVol);
+            }
+        }
+    }
+
+    // --- REAL-TIME ORDERBOOK LIQUIDITY HEATMAP METHODS ---
+    setAllowSyntheticFallback(allowed) {
+        this.allowSyntheticFallback = !!allowed;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_allow_synthetic', this.allowSyntheticFallback ? 'true' : 'false'); } catch (e) {}
+        }
+        this.requestRedraw();
+    }
+
+    fetchDepthHistory(force = false) {
+        const symbol = this.symbol || 'BTCUSDT';
+        // Fetch up to 4000 snapshots to cover ~1-2 hours of history at ~2s recording interval
+        const url = `http://localhost:8000/api/v1/market/depth/history?symbol=${encodeURIComponent(symbol)}&limit=4000`;
+        fetch(url)
+            .then(res => res.json())
+            .then(data => {
+                if (data && data.status === 'success' && Array.isArray(data.snapshots)) {
+                    if (!this.depthRingBuffer) this.depthRingBuffer = [];
+                    const existingTs = new Set(this.depthRingBuffer.map(s => s.timestamp));
+                    const newSnaps = [];
+                    for (const snap of data.snapshots) {
+                        const ts = snap.timestamp;
+                        if (!existingTs.has(ts)) {
+                            newSnaps.push({
+                                timestamp: ts,
+                                bids: snap.bids,
+                                asks: snap.asks
+                            });
+                        }
+                    }
+                    if (newSnaps.length > 0) {
+                        this.depthRingBuffer = newSnaps.concat(this.depthRingBuffer)
+                            .sort((a, b) => a.timestamp - b.timestamp)
+                            .slice(-4000);
+                        this.requestRedraw();
+                    }
+                }
+            })
+            .catch(err => {
+                console.warn('Depth history fetch warning:', err);
+            });
+    }
+
+    setHeatmapEnabled(enabled) {
+        this.showLiquidityHeatmap = !!enabled;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_heatmap_enabled', this.showLiquidityHeatmap ? 'true' : 'false'); } catch (e) {}
+        }
+        if (this.showLiquidityHeatmap) {
+            this.fetchDepthHistory(true);
+        }
+        this.requestRedraw();
+    }
+
+    setHeatmapPalette(palette) {
+        const valid = ['deepcharts_thermal', 'obsidian_gold', 'inferno', 'cyberpunk'];
+        if (valid.includes(palette)) {
+            this.heatmapPalette = palette;
+            if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('trustledger_heatmap_palette', palette); } catch (e) {}
+            }
+            this.requestRedraw();
+        }
+    }
+
+    setHeatmapOpacity(opacity) {
+        const val = parseFloat(opacity);
+        if (!isNaN(val) && val >= 0.1 && val <= 1.0) {
+            this.heatmapOpacity = val;
+            if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('trustledger_heatmap_opacity', String(val)); } catch (e) {}
+            }
+            this.requestRedraw();
+        }
+    }
+
+    _ensureHistoricalDepth() {
+        if (!this.allowSyntheticFallback) return;
+        if (!this.bars || this.bars.length === 0) return;
+        if (this.depthRingBuffer && this.depthRingBuffer.length >= 40) return;
+
+        const [minIdx, maxIdx] = this._getVisibleBarRange();
+        if (minIdx > maxIdx) return;
+
+        let minPrice = Infinity, maxPrice = -Infinity;
+        for (let i = minIdx; i <= maxIdx; i++) {
+            const b = this.bars[i];
+            if (!b) continue;
+            minPrice = Math.min(minPrice, Number(b.low));
+            maxPrice = Math.max(maxPrice, Number(b.high));
+        }
+        if (!isFinite(minPrice) || !isFinite(maxPrice)) return;
+
+        const rungStep = this._getFootprintRungStep(minPrice, maxPrice);
+        const quantizedMin = Math.floor(minPrice / rungStep) * rungStep;
+        const quantizedMax = Math.ceil(maxPrice / rungStep) * rungStep;
+
+        // Establish persistent structural liquidity walls (Support/Resistance & Round Numbers)
+        // These stay at fixed absolute prices across time, forming horizontal bands just like DeepCharts!
+        const persistentWalls = [];
+        for (let p = quantizedMin; p <= quantizedMax; p += rungStep * 2) {
+            const isRound = Math.abs(p % (rungStep * 8)) < rungStep * 0.5;
+            const isMajor = Math.abs(p % (rungStep * 16)) < rungStep * 0.5;
+            if (isMajor || isRound || Math.abs(p - minPrice) < rungStep * 2 || Math.abs(p - maxPrice) < rungStep * 2) {
+                const wallSize = isMajor ? 180.0 : (isRound ? 95.0 : 45.0);
+                persistentWalls.push({ price: p, baseSize: wallSize });
+            }
+        }
+
+        const synthetic = [];
+        for (let i = minIdx; i <= maxIdx; i += 2) {
+            const bar = this.bars[i];
+            if (!bar || bar.gap) continue;
+            const mid = (Number(bar.open) + Number(bar.close)) / 2;
+            const ts = bar.timestamp ? new Date(bar.timestamp.replace(' ', 'T') + 'Z').getTime() : (Date.now() - (this.bars.length - i) * 60000);
+
+            const bids = [];
+            const asks = [];
+
+            // Add persistent walls with minor time variance
+            persistentWalls.forEach(w => {
+                const variance = 1.0 + 0.12 * Math.sin(w.price * 100 + i * 0.3);
+                const s = Math.round(w.baseSize * variance);
+                if (w.price <= mid) {
+                    bids.push([w.price, s]);
+                } else {
+                    asks.push([w.price, s]);
+                }
+            });
+
+            // Add dynamic near-the-money liquidity (10 levels above/below current mid)
+            for (let lvl = 1; lvl <= 10; lvl++) {
+                const pBid = mid - (lvl * rungStep);
+                const pAsk = mid + (lvl * rungStep);
+                const sBid = Math.round(20.0 * (1.0 + Math.log(1 + lvl) * 0.5));
+                const sAsk = Math.round(20.0 * (1.0 + Math.log(1 + lvl) * 0.5));
+                bids.push([pBid, sBid]);
+                asks.push([pAsk, sAsk]);
+            }
+
+            synthetic.push({ timestamp: ts, bids, asks });
+        }
+
+        if (!this.depthRingBuffer) this.depthRingBuffer = [];
+        this.depthRingBuffer = synthetic.concat(this.depthRingBuffer).slice(-500);
+    }
+
+    _getHeatmapColor(norm, palette, opacity, side) {
+        const a = Math.max(0.04, Math.min(1.0, norm)) * opacity;
+        // DeepCharts Thermal Spectrum (Gold, Orange-Red, Incandescent White)
+        if (palette === 'deepcharts_thermal' || palette === 'thermal') {
+            if (norm < 0.16) return 'rgba(0, 0, 0, 0)'; // Pitch black / transparent void
+            if (norm < 0.38) return `rgba(6, 182, 212, ${a * 0.35})`; // Faint dark cyan
+            if (norm < 0.62) return `rgba(14, 165, 233, ${a * 0.65})`; // Electric azure
+            if (norm < 0.80) return `rgba(245, 158, 11, ${a * 0.90})`; // Rich golden amber
+            if (norm < 0.93) return `rgba(239, 68, 68, ${a * 0.95})`; // Fiery red / vermilion
+            return `rgba(255, 255, 255, ${Math.min(1.0, a * 1.35)})`; // White-hot incandescent limit wall!
+        }
+        if (palette === 'inferno') {
+            if (norm < 0.18) return 'rgba(0, 0, 0, 0)';
+            if (norm < 0.45) return `rgba(74, 4, 78, ${a * 0.75})`;
+            if (norm < 0.70) return `rgba(185, 28, 28, ${a * 0.90})`;
+            if (norm < 0.88) return `rgba(234, 88, 12, ${a})`;
+            return `rgba(254, 240, 138, ${Math.min(1.0, a * 1.25)})`;
+        }
+        if (palette === 'cyberpunk') {
+            if (norm < 0.18) return 'rgba(0, 0, 0, 0)';
+            if (norm < 0.50) return `rgba(30, 27, 75, ${a * 0.75})`;
+            if (norm < 0.75) return `rgba(147, 51, 234, ${a * 0.90})`;
+            return `rgba(6, 182, 212, ${Math.min(1.0, a * 1.20)})`;
+        }
+        // Default: obsidian_gold (Institutional Obsidian & Gold)
+        if (norm < 0.18) return 'rgba(0, 0, 0, 0)';
+        if (norm < 0.45) return `rgba(71, 85, 105, ${a * 0.60})`;
+        if (norm < 0.75) return `rgba(217, 119, 6, ${a * 0.85})`;
+        return `rgba(250, 204, 21, ${Math.min(1.0, a * 1.25)})`;
+    }
+
+    drawLiquidityHeatmap() {
+        if (!this.bars || this.bars.length === 0) return;
+        const ctx = this.ctx;
+        ctx.save();
+        try {
+            const [minIdx, maxIdx] = this._getVisibleBarRange();
+            if (minIdx > maxIdx) return;
+
+            const plotH = this.getEffectiveMainPlotHeight();
+            const opacity = this.heatmapOpacity || 0.65;
+            const palette = this.heatmapPalette || 'deepcharts_thermal';
+
+            // Clip to plot area so heatmap never bleeds into axis scales or footer matrix
+            ctx.beginPath();
+            ctx.rect(0, 0, this.plotWidth, plotH);
+            ctx.clip();
+
+            const rungStep = this._getFootprintRungStep();
+            const cellH = Math.max(3.0, Math.min(22.0, Math.abs(this.priceToY(this.viewport.centerPrice + rungStep) - this.priceToY(this.viewport.centerPrice))));
+
+            // 1. Live Resting Order Book Ladder at Live Price Edge (Sierra Chart / Bookmap Live DOM Standard)
+            if (this.latestL2Depth) {
+                const bids = this.latestL2Depth.bids || [];
+                const asks = this.latestL2Depth.asks || [];
+                let maxDepthVol = 10;
+                bids.slice(0, 25).forEach(b => { if (b[1] > maxDepthVol) maxDepthVol = b[1]; });
+                asks.slice(0, 25).forEach(a => { if (a[1] > maxDepthVol) maxDepthVol = a[1]; });
+                const logMaxDepth = Math.log(1 + maxDepthVol) || 1;
+
+                const curBarIdx = this.replayIndex !== null ? Math.min(this.replayIndex, this.bars.length - 1) : this.bars.length - 1;
+                const liveX = this.barToX(curBarIdx);
+                const ladderW = Math.max(45, Math.min(95, this.plotWidth - liveX));
+
+                const drawRestingRow = (price, size, side) => {
+                    if (!isFinite(price) || !isFinite(size) || size <= 0) return;
+                    const y = this.priceToY(price);
+                    if (isNaN(y) || y < 4 || y > plotH - 4) return;
+                    const norm = Math.min(1.0, Math.log(1 + size) / logMaxDepth);
+                    const barW = Math.max(6, norm * ladderW);
+
+                    // Green for resting bids, Crimson Rose for resting asks
+                    ctx.fillStyle = side === 'bid'
+                        ? `rgba(16, 185, 129, ${0.28 + norm * 0.45})`
+                        : `rgba(244, 63, 94, ${0.28 + norm * 0.45})`;
+                    ctx.fillRect(this.plotWidth - barW, y - cellH / 2, barW, cellH);
+
+                    // Resting volume text badge
+                    if (cellH >= 10) {
+                        ctx.font = '600 8.5px "JetBrains Mono", monospace';
+                        ctx.textAlign = 'right';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillStyle = '#ffffff';
+                        const fmtS = size >= 1000 ? (size / 1000).toFixed(1) + 'K' : String(Math.round(size));
+                        ctx.fillText(fmtS, this.plotWidth - 4, y);
+                    }
+                };
+
+                bids.slice(0, 25).forEach(b => drawRestingRow(Number(b[0]), Number(b[1]), 'bid'));
+                asks.slice(0, 25).forEach(a => drawRestingRow(Number(a[0]), Number(a[1]), 'ask'));
+            }
+
+            // 2. Trailing Historical Heatmap (Continuous time-aligned resting depth ribbon)
+            if (this.depthRingBuffer && this.depthRingBuffer.length > 1) {
+                let maxRestingSize = 10;
+                this.depthRingBuffer.forEach(snap => {
+                    if (snap.bids) snap.bids.forEach(b => { if (b[1] > maxRestingSize) maxRestingSize = b[1]; });
+                    if (snap.asks) snap.asks.forEach(a => { if (a[1] > maxRestingSize) maxRestingSize = a[1]; });
+                });
+                const logMax = Math.log(1 + maxRestingSize) || 1;
+
+                const tfMs = this.getTimeframeMs(this.timeframe) || 60000;
+                // colW: one depth snapshot occupies ~2000ms recording interval.
+                // Scale to how many pixels that interval covers in the current zoom.
+                // e.g. 1m chart (60000ms), pixelsPerBar=54 → colW = (2000/60000)*54 ≈ 1.8 → max(2, …) = 2px
+                const depthIntervalMs = 2000; // approximate recording cadence
+                const colW = Math.max(2, Math.floor((depthIntervalMs / tfMs) * this.viewport.pixelsPerBar));
+
+                let lastRenderedPixelX = -99999;
+                for (let s = 0; s < this.depthRingBuffer.length; s++) {
+                    const snap = this.depthRingBuffer[s];
+                    if (!snap || !snap.timestamp) continue;
+                    const rawX = this.timeToX(snap.timestamp);
+                    // Strict guard: only render within the chart plot area (not on price axis)
+                    if (isNaN(rawX) || rawX < 0 || rawX > this.plotWidth - 1) continue;
+
+                    // Deduplicate by pixel column to prevent alpha compounding and laser pillar
+                    const pixelX = Math.round(rawX);
+                    if (Math.abs(pixelX - lastRenderedPixelX) < Math.max(1, Math.round(colW * 0.75))) {
+                        continue;
+                    }
+                    lastRenderedPixelX = pixelX;
+
+                    if (snap.bids) {
+                        snap.bids.slice(0, 20).forEach(b => {
+                            const y = this.priceToY(Number(b[0]));
+                            if (isNaN(y) || y < 0 || y > plotH) return;
+                            const norm = Math.min(1.0, Math.log(1 + Number(b[1])) / logMax);
+                            const col = this._getHeatmapColor(norm, palette, opacity * 0.70, 'bid');
+                            ctx.fillStyle = col;
+                            ctx.fillRect(pixelX - colW / 2, y - cellH / 2, colW, cellH);
+                        });
+                    }
+                    if (snap.asks) {
+                        snap.asks.slice(0, 20).forEach(a => {
+                            const y = this.priceToY(Number(a[0]));
+                            if (isNaN(y) || y < 0 || y > plotH) return;
+                            const norm = Math.min(1.0, Math.log(1 + Number(a[1])) / logMax);
+                            const col = this._getHeatmapColor(norm, palette, opacity * 0.70, 'ask');
+                            ctx.fillStyle = col;
+                            ctx.fillRect(pixelX - colW / 2, y - cellH / 2, colW, cellH);
+                        });
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Error drawing liquidity heatmap:', err);
+        } finally {
+            ctx.restore();
+        }
+    }
+
+    // --- REAL-TIME TRADE VOLUME BUBBLES ---
+    setVolumeBubblesEnabled(enabled) {
+        this.showVolumeBubbles = !!enabled;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_bubbles_enabled', this.showVolumeBubbles ? 'true' : 'false'); } catch (e) {}
+        }
+        this.requestRedraw();
+    }
+
+    setVolumeBubblesMinVol(vol) {
+        const v = parseFloat(vol);
+        if (!isNaN(v) && v >= 1) {
+            this.bubbleMinVol = v;
+            if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('trustledger_bubbles_minvol', String(v)); } catch (e) {}
+            }
+            this.requestRedraw();
+        }
+    }
+
+    setVolumeBubblesColorMode(mode) {
+        if (mode === 'side' || mode === 'delta') {
+            this.bubbleColorMode = mode;
+            if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('trustledger_bubbles_colormode', mode); } catch (e) {}
+            }
+            this.requestRedraw();
+        }
+    }
+
+    drawVolumeBubbles() {
+        if (!this.bars || this.bars.length === 0) return;
+        const [minIdx, maxIdx] = this._getVisibleBarRange();
+        if (minIdx > maxIdx) return;
+
+        const ctx = this.ctx;
+        ctx.save();
+        try {
+            const plotH = this.getEffectiveMainPlotHeight();
+            const colorMode = this.bubbleColorMode || 'side';
+
+            // 1. Adaptive Outlier Volume Profiling (DeepCharts standard):
+            // Collect volumes across visible bars to isolate the top 15-20% significant trades.
+            const visVols = [];
+            for (let i = minIdx; i <= maxIdx; i++) {
+                const b = this.bars[i];
+                if (b && !b.gap && b.volume) visVols.push(Number(b.volume));
+            }
+            if (visVols.length === 0) return;
+            visVols.sort((a, b) => a - b);
+
+            const p82 = visVols[Math.floor(visVols.length * 0.82)] || 50;
+            const p98 = visVols[Math.floor(visVols.length * 0.98)] || p82 * 2;
+            const maxVol = visVols[visVols.length - 1] || p82 * 2;
+
+            // Cutoff: Only bars in the top 18% volume AND exceeding user min threshold get a bubble.
+            // This stops ordinary bars from drawing bubbles and crowding out the chart!
+            const cutoff = Math.max(this.bubbleMinVol || 50, p82);
+
+            ctx.beginPath();
+            ctx.rect(0, 0, this.plotWidth, plotH);
+            ctx.clip();
+
+            for (let i = minIdx; i <= maxIdx; i++) {
+                const bar = this.bars[i];
+                if (!bar || bar.gap) continue;
+                const vol = Number(bar.volume) || 0;
+                if (vol < cutoff) continue; // Skip ordinary candles — only mark major aggression!
+
+                const open = Number(bar.open), close = Number(bar.close), high = Number(bar.high), low = Number(bar.low);
+                const x = this.barToX(i);
+
+                // Anchor to Point of Control (POC) or candle body
+                const poc = bar.pocPrice || (close >= open ? high - (high - low) * 0.35 : low + (high - low) * 0.35);
+                const y = this.priceToY(poc);
+                if (y < -20 || y > plotH + 20) continue;
+
+                // Proportional elegant radius (4.5px to 15.0px max — avoids massive 28px balloon overlaps)
+                const norm = Math.min(1.0, Math.max(0, (vol - cutoff) / Math.max(1, maxVol - cutoff)));
+                const r = 4.5 + norm * 10.5;
+
+                let isBuy = close >= open;
+                if (colorMode === 'delta') {
+                    const delta = (bar.delta != null) ? bar.delta : (isBuy ? vol * 0.4 : -vol * 0.4);
+                    isBuy = delta >= 0;
+                }
+
+                // DeepCharts colorway: Emerald (#10b981) for Buy, Magenta/Purple (#c084fc / #ec4899) for Sell
+                const fillCol = isBuy ? 'rgba(16, 185, 129, 0.35)' : 'rgba(192, 132, 252, 0.35)';
+                const strokeCol = isBuy ? '#10b981' : '#c084fc';
+
+                // Outer bubble body
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = fillCol;
+                ctx.fill();
+                ctx.lineWidth = 1.3;
+                ctx.strokeStyle = strokeCol;
+                ctx.stroke();
+
+                // Center execution core dot
+                ctx.beginPath();
+                ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+
+                // Numeric volume readout only for large clusters
+                if (r >= 10) {
+                    ctx.font = '700 8px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const s = vol >= 1000 ? (vol / 1000).toFixed(1) + 'K' : String(Math.round(vol));
+
+                    // Subtle dark outline for high contrast
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillText(s, x + 0.5, y + 0.5);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText(s, x, y);
+                }
+            }
+        } finally {
+            ctx.restore();
+        }
+    }
+
+    // --- TRAPPED TRADER ABSORPTION DIVERGENCE MARKERS ---
+    drawAbsorptionMarkers() {
+        if (!this.bars || this.bars.length === 0) return;
+        const [minIdx, maxIdx] = this._getVisibleBarRange();
+        if (minIdx > maxIdx) return;
+
+        const cvd = this.indicators ? this.indicators.indicators.find(i => i.type === 'cvd') : null;
+        if (!cvd || !cvd.divergences || cvd.divergences.length === 0) return;
+
+        const ctx = this.ctx;
+        ctx.save();
+        try {
+            const plotH = this.getEffectiveMainPlotHeight();
+
+            ctx.beginPath();
+            ctx.rect(0, 0, this.plotWidth, plotH);
+            ctx.clip();
+
+            cvd.divergences.forEach(dv => {
+                if (dv.barIndex < minIdx || dv.barIndex > maxIdx) return;
+                const bar = this.bars[dv.barIndex];
+                if (!bar) return;
+
+                const x = this.barToX(dv.barIndex);
+                if (dv.type === 'trap_sellers') {
+                    // Bear Trap (Aggressive sellers absorbed at support)
+                    const y = this.priceToY(bar.low) + 16;
+                    if (y > plotH - 8) return;
+
+                    ctx.fillStyle = 'rgba(6, 78, 59, 0.85)';
+                    ctx.strokeStyle = '#10b981';
+                    ctx.lineWidth = 1.0;
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(x - 38, y - 8, 76, 16, 3);
+                    } else {
+                        ctx.rect(x - 38, y - 8, 76, 16);
+                    }
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#6ee7b7';
+                    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('▲ TRAP SELL', x, y);
+                } else if (dv.type === 'trap_buyers') {
+                    // Bull Trap (Aggressive buyers absorbed at resistance)
+                    const y = this.priceToY(bar.high) - 16;
+                    if (y < 12) return;
+
+                    ctx.fillStyle = 'rgba(136, 19, 55, 0.85)';
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 1.0;
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(x - 38, y - 8, 76, 16, 3);
+                    } else {
+                        ctx.rect(x - 38, y - 8, 76, 16);
+                    }
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fda4af';
+                    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('▼ TRAP BUY', x, y);
+                }
+            });
+        } finally {
+            ctx.restore();
+        }
+    }
+
+    // --- VISIBLE RANGE VOLUME PROFILE (VRVP) ---
+    setVRVPEnabled(enabled) {
+        this.showVRVP = !!enabled;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_vrvp_enabled', this.showVRVP ? 'true' : 'false'); } catch (e) {}
+        }
+        this.requestRedraw();
+    }
+
+    drawVRVP() {
+        if (!this.bars || this.bars.length === 0) return;
+        const [minIdx, maxIdx] = this._getVisibleBarRange();
+        if (minIdx > maxIdx) return;
+
+        const ctx = this.ctx;
+        ctx.save();
+        try {
+            const plotH = this.getEffectiveMainPlotHeight();
+            const vrvpWidth = this.vrvpWidth || 115;
+            const rightEdge = this.plotWidth;
+
+        // Collect visible range high/low
+        let vHigh = -Infinity;
+        let vLow = Infinity;
+        for (let i = minIdx; i <= maxIdx; i++) {
+            const b = this.bars[i];
+            if (b && !b.gap) {
+                if (b.high > vHigh) vHigh = b.high;
+                if (b.low < vLow) vLow = b.low;
+            }
+        }
+        if (vHigh <= vLow || vHigh === -Infinity) return;
+
+        const rungStep = this._getFootprintRungStep(vLow, vHigh);
+        const buckets = new Map(); // priceKey -> { buyVol, sellVol, totalVol }
+        let totalVisibleVol = 0;
 
         for (let i = minIdx; i <= maxIdx; i++) {
             const bar = this.bars[i];
             if (!bar || bar.gap) continue;
+            this._ensureBarMicrostructure(bar);
 
-            const open = Number(bar.open), high = Number(bar.high), low = Number(bar.low), close = Number(bar.close);
-            if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close) || high < low) continue;
+            const ms = bar.microstructure;
+            if (ms && ms.rungs && ms.rungs.length > 0) {
+                ms.rungs.forEach(r => {
+                    const k = Math.round(r.price / rungStep) * rungStep;
+                    const prev = buckets.get(k) || { buyVol: 0, sellVol: 0, totalVol: 0 };
+                    prev.buyVol += (r.askVol || 0);
+                    prev.sellVol += (r.bidVol || 0);
+                    prev.totalVol += (r.totalVol || 0);
+                    totalVisibleVol += (r.totalVol || 0);
+                    buckets.set(k, prev);
+                });
+            } else {
+                const k = Math.round(bar.close / rungStep) * rungStep;
+                const v = bar.volume || 10;
+                const prev = buckets.get(k) || { buyVol: 0, sellVol: 0, totalVol: 0 };
+                const isBuy = bar.close >= bar.open;
+                prev.buyVol += isBuy ? v * 0.6 : v * 0.4;
+                prev.sellVol += isBuy ? v * 0.4 : v * 0.6;
+                prev.totalVol += v;
+                totalVisibleVol += v;
+                buckets.set(k, prev);
+            }
+        }
 
-            const xCenter = this.barToX(i);
-            const xLeft = xCenter - candleWidth / 2;
-            const xRight = xCenter + candleWidth / 2;
-            const yHigh = this.priceToY(high);
-            const yLow = this.priceToY(low);
-            const yOpen = this.priceToY(open);
-            const yClose = this.priceToY(close);
+        if (buckets.size === 0) return;
 
-            const isBullish = close >= open;
-            // DeepCharts institutional color scheme: Vibrant Green for Bullish, Vibrant Purple/Magenta for Bearish
-            const spineColor = isBullish ? '#00e676' : '#d946ef';
+        // Locate VPOC and find max bucket volume for scaling
+        let vpocPrice = 0;
+        let maxBucketVol = 0;
+        const sortedPrices = Array.from(buckets.keys()).sort((a, b) => a - b);
 
-            // 1. Left-Side Vertical Candle Spine & Wicks (DeepCharts style)
-            const spineX = xLeft;
-            const wickX = spineX + spineWidth / 2;
+        sortedPrices.forEach(p => {
+            const b = buckets.get(p);
+            if (b.totalVol > maxBucketVol) {
+                maxBucketVol = b.totalVol;
+                vpocPrice = p;
+            }
+        });
 
-            ctx.strokeStyle = spineColor;
-            ctx.lineWidth = 1.4;
+        // Calculate 70% Value Area
+        const targetVA = totalVisibleVol * 0.70;
+        let vaVol = buckets.get(vpocPrice)?.totalVol || 0;
+        let upIdx = sortedPrices.indexOf(vpocPrice);
+        let downIdx = upIdx;
+        let vahPrice = vpocPrice;
+        let valPrice = vpocPrice;
+
+        while (vaVol < targetVA && (upIdx < sortedPrices.length - 1 || downIdx > 0)) {
+            const nextUpVol = (upIdx < sortedPrices.length - 1) ? (buckets.get(sortedPrices[upIdx + 1])?.totalVol || 0) : 0;
+            const nextDownVol = (downIdx > 0) ? (buckets.get(sortedPrices[downIdx - 1])?.totalVol || 0) : 0;
+
+            if (nextUpVol >= nextDownVol && upIdx < sortedPrices.length - 1) {
+                upIdx++;
+                vaVol += nextUpVol;
+                vahPrice = sortedPrices[upIdx];
+            } else if (downIdx > 0) {
+                downIdx--;
+                vaVol += nextDownVol;
+                valPrice = sortedPrices[downIdx];
+            } else if (upIdx < sortedPrices.length - 1) {
+                upIdx++;
+                vaVol += nextUpVol;
+                vahPrice = sortedPrices[upIdx];
+            } else {
+                break;
+            }
+        }
+
+        ctx.beginPath();
+        ctx.rect(0, 0, this.plotWidth, plotH);
+        ctx.clip();
+
+        const cellH = Math.max(2.0, Math.abs(this.priceToY(vLow + rungStep) - this.priceToY(vLow)));
+
+        // 1. Render Histogram Bins
+        sortedPrices.forEach(price => {
+            const b = buckets.get(price);
+            const y = this.priceToY(price);
+            if (y < -5 || y > plotH + 5) return;
+
+            const isValueArea = price >= valPrice && price <= vahPrice;
+            const isPOC = Math.abs(price - vpocPrice) < rungStep * 0.5;
+
+            const totalW = (b.totalVol / maxBucketVol) * vrvpWidth;
+            const buyRatio = b.totalVol > 0 ? (b.buyVol / b.totalVol) : 0.5;
+            const buyW = totalW * buyRatio;
+            const sellW = totalW - buyW;
+
+            // Buy volume bar
+            ctx.fillStyle = isPOC
+                ? 'rgba(251, 191, 36, 0.75)'
+                : (isValueArea ? 'rgba(56, 189, 248, 0.45)' : 'rgba(100, 116, 139, 0.22)');
+            ctx.fillRect(rightEdge - totalW, y - cellH / 2, buyW, cellH - 0.5);
+
+            // Sell volume bar
+            ctx.fillStyle = isPOC
+                ? 'rgba(251, 191, 36, 0.75)'
+                : (isValueArea ? 'rgba(244, 63, 94, 0.45)' : 'rgba(148, 163, 184, 0.22)');
+            ctx.fillRect(rightEdge - totalW + buyW, y - cellH / 2, sellW, cellH - 0.5);
+        });
+
+        // 2. Project VPOC Ray across full chart
+        const yPOC = this.priceToY(vpocPrice);
+        if (yPOC >= 0 && yPOC <= plotH) {
+            ctx.save();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.moveTo(wickX, yHigh);
-            ctx.lineTo(wickX, yLow);
+            ctx.moveTo(0, yPOC);
+            ctx.lineTo(this.plotWidth, yPOC);
             ctx.stroke();
 
-            const spineTop = Math.min(yOpen, yClose);
-            const spineH = Math.max(3, Math.abs(yClose - yOpen));
-            ctx.fillStyle = spineColor;
-            ctx.fillRect(spineX, spineTop, spineWidth, spineH);
+            // Golden VPOC label
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(this.plotWidth - 72, yPOC - 8, 70, 16);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`VPOC ${this.formatPrice(vpocPrice)}`, this.plotWidth - 37, yPOC);
+            ctx.restore();
+        }
 
-            // 2. Footprint Cluster Area (to the right of the spine)
-            const clusterLeft = spineX + spineWidth + 4;
-            const clusterWidth = xRight - clusterLeft;
-            const xMid = clusterLeft + clusterWidth / 2;
-            const halfWidth = clusterWidth / 2;
+        // 3. Project VAH and VAL lines
+        const yVAH = this.priceToY(vahPrice);
+        const yVAL = this.priceToY(valPrice);
 
-            // Retrieve / Ensure Footprint profile
-            const fp = this._ensureBarFootprint(bar);
-            const rungKeys = Object.keys(fp);
-            if (rungKeys.length === 0) continue;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
 
-            // Find POC (Point of Control = single row with highest total volume)
-            let pocKey = null;
-            let maxTotalVol = 1;
-            let maxSingleSideVol = 1;
+        if (yVAH >= 0 && yVAH <= plotH) {
+            ctx.beginPath(); ctx.moveTo(0, yVAH); ctx.lineTo(this.plotWidth, yVAH); ctx.stroke();
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '600 8.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`VAH 70% ${this.formatPrice(vahPrice)}`, this.plotWidth - vrvpWidth - 6, yVAH - 3);
+        }
 
-            rungKeys.forEach(k => {
-                const item = fp[k];
-                const bid = item.bid || 0;
-                const ask = item.ask || 0;
-                const tot = bid + ask;
-                if (tot > maxTotalVol) {
-                    maxTotalVol = tot;
-                    pocKey = k;
+        if (yVAL >= 0 && yVAL <= plotH) {
+            ctx.beginPath(); ctx.moveTo(0, yVAL); ctx.lineTo(this.plotWidth, yVAL); ctx.stroke();
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '600 8.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`VAL 70% ${this.formatPrice(valPrice)}`, this.plotWidth - vrvpWidth - 6, yVAL + 10);
+        }
+        ctx.restore();
+    } catch (err) {
+        console.error('Error drawing VRVP profile:', err);
+    } finally {
+        try { ctx.restore(); } catch (_) {}
+    }
+}
+
+    // --- OPTIONS GAMMA EXPOSURE (GEX) & ZERO GAMMA FLIP RAY ---
+    setGEXEnabled(enabled) {
+        this.showGEX = !!enabled;
+        if (typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('trustledger_gex_enabled', this.showGEX ? 'true' : 'false'); } catch (e) {}
+        }
+        if (this.showGEX) {
+            this.fetchGEXData();
+        }
+        this.requestRedraw();
+    }
+
+    fetchGEXData() {
+        if (!this.showGEX) return;
+        const now = Date.now();
+        if (this._gexLastFetch && (now - this._gexLastFetch < 10000)) return; // 10s throttle
+        if (this._gexFetching) return;
+        this._gexFetching = true;
+        this._gexLastFetch = now;
+
+        const symbol = this.symbol || 'BTCUSDT';
+        const curBar = (this.bars && this.bars.length > 0) ? this.bars[this.bars.length - 1] : null;
+        const curPrice = curBar ? Number(curBar.close) : 0;
+        const spotQuery = curPrice > 0 ? `&spot=${curPrice}` : '';
+        const host = window.location.hostname || 'localhost';
+        const apiUrl = `http://${host}:8000/api/v1/market/gex/${symbol}?provider=auto${spotQuery}`;
+
+        fetch(apiUrl)
+            .then(res => res.json())
+            .then(json => {
+                this._gexFetching = false;
+                if (json && json.status === 'success' && json.data) {
+                    this.realGexData = json.data;
+                    this.gexFlipPrice = json.data.flipPrice;
+                    this.gexRegime = json.data.regime;
+                    this.gexData = json.data;
+                    this.requestRedraw();
                 }
-                if (bid > maxSingleSideVol) maxSingleSideVol = bid;
-                if (ask > maxSingleSideVol) maxSingleSideVol = ask;
+            })
+            .catch(err => {
+                this._gexFetching = false;
+                console.warn('GEX fetch failed:', err);
             });
+    }
 
-            const rungStep = this._getFootprintRungStep(low, high);
+    _ensureGEXData() {
+        if (!this.bars || this.bars.length === 0) return null;
+        if (this.realGexData && this.realGexData.strikes && this.realGexData.strikes.length > 0) {
+            this.gexFlipPrice = this.realGexData.flipPrice;
+            this.gexRegime = this.realGexData.regime;
+            this.gexData = this.realGexData;
+            return this.gexData;
+        }
+        if (!this.allowSyntheticFallback) {
+            this.gexFlipPrice = null;
+            this.gexData = null;
+            return null;
+        }
+        const curBar = (this.replayIndex !== null && this.bars[this.replayIndex]) ? this.bars[this.replayIndex] : this.bars[this.bars.length - 1];
+        if (!curBar) return null;
 
-            // 3. Draw Each Horizontal Price Rung (Bid x Ask & Dual Histogram Bars)
-            rungKeys.forEach(k => {
-                const price = parseFloat(k);
-                const item = fp[k];
-                const bid = Math.round(item.bid || 0);
-                const ask = Math.round(item.ask || 0);
+        const currentPrice = Number(curBar.close);
+        const step = this._getFootprintRungStep(curBar.low, curBar.high) * 8.0;
 
-                const yTop = this.priceToY(price + rungStep / 2);
-                const yBottom = this.priceToY(price - rungStep / 2);
-                const rungH = Math.max(13, Math.abs(yBottom - yTop));
-                const yRung = Math.min(yTop, yBottom);
+        // Generate / compute dealer strike gamma ladder around current spot price
+        const strikes = [];
+        let netGammaSum = 0;
+        let zeroFlipCandidate = null;
+        let prevNetGex = null;
 
-                // Skip rungs outside candle wick boundary
-                if (yRung + rungH < yHigh - 3 || yRung > yLow + 3) return;
+        for (let s = -12; s <= 12; s++) {
+            const strike = currentPrice + (s * step);
+            const dist = (strike - currentPrice) / (step * 4.0);
 
-                // Horizontal Histogram Bar Widths extending from center line
-                const bidBarW = Math.max(0, Math.min(halfWidth - 3, (bid / maxSingleSideVol) * (halfWidth - 3)));
-                const askBarW = Math.max(0, Math.min(halfWidth - 3, (ask / maxSingleSideVol) * (halfWidth - 3)));
+            // Black-Scholes Gamma Kernel: Γ ~ exp(-d1^2 / 2)
+            const gammaKernel = Math.exp(-0.5 * dist * dist);
+            // Call GEX dominates above spot, Put GEX dominates below spot (dealer inventory skew)
+            const callOI = 1500 * (1.0 + Math.sin(strike * 1000) * 0.3) * (s >= -2 ? 1.5 : 0.6);
+            const putOI = 1600 * (1.0 + Math.cos(strike * 1000) * 0.3) * (s <= 2 ? 1.6 : 0.5);
 
-                // Background Bar: Bid (extends leftwards from center)
-                ctx.fillStyle = isBullish ? 'rgba(0, 230, 118, 0.20)' : 'rgba(217, 70, 239, 0.20)';
-                ctx.fillRect(xMid - bidBarW, yRung + 1, bidBarW, rungH - 2);
+            const callGex = callOI * gammaKernel * 0.1;
+            const putGex = putOI * gammaKernel * 0.1;
+            const netGex = callGex - putGex;
+            netGammaSum += netGex;
 
-                // Background Bar: Ask (extends rightwards from center)
-                ctx.fillStyle = isBullish ? 'rgba(0, 230, 118, 0.30)' : 'rgba(217, 70, 239, 0.30)';
-                ctx.fillRect(xMid, yRung + 1, askBarW, rungH - 2);
+            if (prevNetGex !== null && ((prevNetGex < 0 && netGex >= 0) || (prevNetGex >= 0 && netGex < 0))) {
+                zeroFlipCandidate = strike;
+            }
+            prevNetGex = netGex;
 
-                // Subtle center vertical divider line
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-                ctx.fillRect(xMid - 0.5, yRung + 1, 1, rungH - 2);
+            strikes.push({ strike, callGex, putGex, netGex });
+        }
 
-                // Point of Control (POC) Highlight: Single row outlined in crisp Gold
-                if (k === pocKey) {
-                    ctx.strokeStyle = '#eab308'; // DeepCharts Gold
-                    ctx.lineWidth = 1.5;
-                    ctx.strokeRect(clusterLeft - 1, yRung, clusterWidth + 2, rungH);
+        // If no crossing found in range, set flip price slightly below or above spot
+        const flipPrice = zeroFlipCandidate || (currentPrice - (step * 1.5));
+        const regime = currentPrice >= flipPrice ? 'POSITIVE' : 'NEGATIVE';
+
+        this.gexFlipPrice = flipPrice;
+        this.gexRegime = regime;
+        this.gexData = { currentPrice, flipPrice, regime, netGammaSum, strikes };
+        return this.gexData;
+    }
+
+    drawGEXProfile() {
+        try {
+            const data = this._ensureGEXData();
+            if (!data) return;
+
+            const ctx = this.ctx;
+            const plotH = this.getEffectiveMainPlotHeight();
+            const flipY = (data.flipPrice != null && isFinite(data.flipPrice)) ? this.priceToY(data.flipPrice) : null;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, this.plotWidth, plotH);
+            ctx.clip();
+
+            // 1. Strike Gamma Histogram on Right Chart Margin
+            if (Array.isArray(data.strikes) && data.strikes.length > 0) {
+                let maxGex = 1;
+                data.strikes.forEach(s => {
+                    const m = Math.max(Number(s.callGex) || 0, Number(s.putGex) || 0);
+                    if (m > maxGex) maxGex = m;
+                });
+
+                const barMaxW = 60;
+                const rightEdge = this.plotWidth;
+
+                data.strikes.forEach(s => {
+                    if (s.strike == null || !isFinite(s.strike)) return;
+                    const y = this.priceToY(s.strike);
+                    if (y < 4 || y > plotH - 4) return;
+
+                    const callW = maxGex > 0 ? ((Number(s.callGex) || 0) / maxGex) * barMaxW : 0;
+                    const putW = maxGex > 0 ? ((Number(s.putGex) || 0) / maxGex) * barMaxW : 0;
+
+                    // Green Call Gamma
+                    if (callW > 0) {
+                        ctx.fillStyle = 'rgba(16, 185, 129, 0.45)';
+                        ctx.fillRect(rightEdge - callW, y - 2.5, callW, 2.5);
+                    }
+
+                    // Red Put Gamma
+                    if (putW > 0) {
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+                        ctx.fillRect(rightEdge - putW, y, putW, 2.5);
+                    }
+                });
+            }
+
+            // 2. Project Call Wall Ray (Major Resistance)
+            if (data.callWall != null && isFinite(data.callWall)) {
+                const callY = this.priceToY(data.callWall);
+                if (callY >= 0 && callY <= plotH) {
+                    ctx.save();
+                    ctx.strokeStyle = '#10b981';
+                    ctx.lineWidth = 1.4;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, callY);
+                    ctx.lineTo(this.plotWidth, callY);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#10b981';
+                    ctx.fillRect(10, callY - 9, 130, 18);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`🟢 CALL WALL: ${this.formatPrice(data.callWall)}`, 75, callY);
+                    ctx.restore();
                 }
+            }
 
-                // Volume Typography & Imbalance Highlighting
-                const fmt = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n));
-                const bidStr = fmt(bid);
-                const askStr = fmt(ask);
+            // 3. Project Put Wall Ray (Major Support)
+            if (data.putWall != null && isFinite(data.putWall)) {
+                const putY = this.priceToY(data.putWall);
+                if (putY >= 0 && putY <= plotH) {
+                    ctx.save();
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 1.4;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, putY);
+                    ctx.lineTo(this.plotWidth, putY);
+                    ctx.stroke();
 
-                const fontSize = Math.min(10, Math.max(8, Math.floor(rungH - 4)));
-                ctx.font = `600 ${fontSize}px var(--font-mono, monospace)`;
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.fillRect(10, putY - 9, 130, 18);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`🔴 PUT WALL: ${this.formatPrice(data.putWall)}`, 75, putY);
+                    ctx.restore();
+                }
+            }
+
+            // 4. Project Zero Gamma Flip Ray
+            if (flipY != null && flipY >= 0 && flipY <= plotH) {
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(0, flipY);
+                ctx.lineTo(this.plotWidth, flipY);
+                ctx.stroke();
+
+                // Zero Gamma Flip Badge Pill
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(10, flipY - 9, 130, 18);
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '800 8.5px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                const textY = yRung + rungH / 2;
+                ctx.fillText(`⚡ ZERO GAMMA: ${this.formatPrice(data.flipPrice)}`, 75, flipY);
+                ctx.restore();
+            }
 
-                // Imbalance logic (DeepCharts: Cyan for buy imbalance, Magenta for sell imbalance)
-                const isBuyImbalance = (ask >= bid * 2.8) && ask > 15;
-                const isSellImbalance = (bid >= ask * 2.8) && bid > 15;
+            // 5. Top-Right Floating Regime Cockpit Pill
+            const isNeg = data.regime === 'NEGATIVE';
+            const srcTag = (data.source || '').includes('DERIBIT') ? 'DERIBIT OI' : ((data.source || '').includes('CME') ? 'CME OI' : 'SYNTH');
+            const badgeText = isNeg
+                ? `⚠️ NEGATIVE GAMMA [${srcTag}] — HIGH CASCADE RISK (MM Short Gamma)`
+                : `🛡️ POSITIVE GAMMA [${srcTag}] — VOLATILITY PINNING (MM Long Gamma)`;
+            const badgeBg = isNeg ? 'rgba(159, 18, 57, 0.90)' : 'rgba(6, 95, 70, 0.90)';
+            const badgeBorder = isNeg ? '#f43f5e' : '#10b981';
 
-                // Bid Volume (Left half: aligned right towards center)
-                ctx.textAlign = 'right';
-                ctx.fillStyle = isSellImbalance ? '#ec4899' : '#cbd5e1';
-                ctx.fillText(bidStr, xMid - 4, textY);
+            ctx.font = '700 9px "JetBrains Mono", monospace';
+            const txtW = ctx.measureText(badgeText).width;
+            const bX = Math.max(10, this.plotWidth - txtW - 24);
+            const bY = 12;
 
-                // Ask Volume (Right half: aligned left away from center)
-                ctx.textAlign = 'left';
-                ctx.fillStyle = isBuyImbalance ? '#00e5ff' : '#cbd5e1';
-                ctx.fillText(askStr, xMid + 4, textY);
-            });
+            ctx.fillStyle = badgeBg;
+            ctx.strokeStyle = badgeBorder;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(bX, bY, txtW + 16, 20, 4);
+            } else {
+                ctx.rect(bX, bY, txtW + 16, 20);
+            }
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badgeText, bX + 8, bY + 10);
+        } catch (err) {
+            console.error('Error drawing GEX profile:', err);
+        } finally {
+            try { this.ctx.restore(); } catch (e) {}
         }
     }
 
@@ -4092,6 +6517,18 @@ class OrderFlowChart {
                     this.ctx.fillText("0.50", this.plotWidth + 5, y50);
                     this.ctx.fillText("1.0", this.plotWidth + 5, getSubpaneY(1.0));
                     this.ctx.fillText("0.0", this.plotWidth + 5, getSubpaneY(0.0));
+                } else if (ind.type === 'cvd') {
+                    // CVD zero baseline
+                    const y0 = getSubpaneY(0.0);
+                    this.ctx.save();
+                    this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                    this.ctx.lineWidth = 1.0;
+                    this.ctx.setLineDash([3, 3]);
+                    this.ctx.beginPath(); this.ctx.moveTo(0, y0); this.ctx.lineTo(this.plotWidth, y0); this.ctx.stroke();
+                    this.ctx.restore();
+                    this.ctx.fillStyle = '#475569';
+                    this.ctx.font = '8px monospace';
+                    this.ctx.fillText("0", this.plotWidth + 5, y0);
                 } else if (ind.type === 'rsi') {
                     // Draw 30 and 70 lines
                     const y30 = getSubpaneY(30.0);
@@ -4239,6 +6676,77 @@ class OrderFlowChart {
                             this.ctx.fillRect(x - colW/2, yVal, colW, Math.max(1, yZero - yVal));
                         }
                     }
+                } else if (ind.type === 'cvd') {
+                    const yZero = getSubpaneY(0.0);
+                    // 1. Area fill
+                    this.ctx.beginPath();
+                    let areaStarted = false;
+                    for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) continue;
+                        const v = series[i];
+                        if (v !== null && v !== undefined) {
+                            const x = this.barToX(i);
+                            const y = getSubpaneY(v);
+                            if (!areaStarted) {
+                                this.ctx.moveTo(x, yZero);
+                                this.ctx.lineTo(x, y);
+                                areaStarted = true;
+                            } else {
+                                this.ctx.lineTo(x, y);
+                            }
+                        }
+                    }
+                    if (areaStarted) {
+                        const lastBarX = this.barToX(maxIdx);
+                        this.ctx.lineTo(lastBarX, yZero);
+                        this.ctx.closePath();
+                        this.ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+                        this.ctx.fill();
+                    }
+
+                    // 2. CVD Line
+                    this.ctx.strokeStyle = ind.style.color || '#38bdf8';
+                    this.ctx.lineWidth = 1.6;
+                    this.ctx.beginPath();
+                    let first = true;
+                    for (let i = minIdx; i <= maxIdx; i++) {
+                        if (this._isGapBar(i)) {
+                            this.ctx.stroke();
+                            this.ctx.beginPath();
+                            first = true;
+                            continue;
+                        }
+                        const v = series[i];
+                        if (v !== null && v !== undefined) {
+                            const x = this.barToX(i);
+                            const y = getSubpaneY(v);
+                            if (first) { this.ctx.moveTo(x, y); first = false; }
+                            else this.ctx.lineTo(x, y);
+                        }
+                    }
+                    this.ctx.stroke();
+
+                    // 3. Divergence markers on subpane curve
+                    if (ind.divergences && ind.divergences.length > 0) {
+                        ind.divergences.forEach(dv => {
+                            if (dv.barIndex >= minIdx && dv.barIndex <= maxIdx) {
+                                const x = this.barToX(dv.barIndex);
+                                const v = series[dv.barIndex];
+                                if (v !== null && v !== undefined) {
+                                    const y = getSubpaneY(v);
+                                    this.ctx.font = '900 11px sans-serif';
+                                    this.ctx.textAlign = 'center';
+                                    if (dv.type === 'trap_sellers') {
+                                        this.ctx.fillStyle = '#10b981';
+                                        this.ctx.fillText('▲', x, y + 12);
+                                    } else {
+                                        this.ctx.fillStyle = '#f43f5e';
+                                        this.ctx.fillText('▼', x, y - 5);
+                                    }
+                                }
+                            }
+                        });
+                    }
                 } else {
                     // Regular RSI / Single Line outputs
                     this.ctx.strokeStyle = ind.style.color;
@@ -4361,8 +6869,6 @@ class OrderFlowChart {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(tLabel, tx + (tW + 8) / 2, fullPlotHeight + tH / 2);
-
-        ctx.restore();
     }
 
     drawPriceAxis() {
@@ -4387,24 +6893,28 @@ class OrderFlowChart {
         this.ctx.textAlign = 'right';
         this.ctx.textBaseline = 'middle';
 
-        const firstLinePrice = Math.ceil(minPrice / step) * step;
-        for (let p = firstLinePrice; p <= maxPrice; p += step) {
-            const y = this.priceToY(p);
-            if (y < 8 || y > this.mainPlotHeight - 8) continue;
+        if (step > 0 && isFinite(minPrice) && isFinite(maxPrice)) {
+            const lowP = Math.min(minPrice, maxPrice);
+            const highP = Math.max(minPrice, maxPrice);
+            const firstLinePrice = Math.ceil(lowP / step) * step;
+            for (let p = firstLinePrice; p <= highP; p += step) {
+                const y = this.priceToY(p);
+                if (y < 8 || y > this.mainPlotHeight - 8) continue;
 
-            // Pip-style: larger main figures + smaller last digit.
-            const full = p.toFixed(digits);
-            const main = full.slice(0, -1);
-            const pip = full.slice(-1);
+                // Pip-style: larger main figures + smaller last digit.
+                const full = p.toFixed(digits);
+                const main = full.slice(0, -1);
+                const pip = full.slice(-1);
 
-            this.ctx.font = '400 8px "JetBrains Mono", monospace';
-            this.ctx.fillStyle = '#64748b';
-            this.ctx.fillText(pip, axisRightX, y + 1);
+                this.ctx.font = '400 8px "JetBrains Mono", monospace';
+                this.ctx.fillStyle = '#64748b';
+                this.ctx.fillText(pip, axisRightX, y + 1);
 
-            const pipW = this.ctx.measureText(pip).width;
-            this.ctx.font = '400 11px "JetBrains Mono", monospace';
-            this.ctx.fillStyle = '#94a3b8';
-            this.ctx.fillText(main, axisRightX - pipW - 1, y);
+                const pipW = this.ctx.measureText(pip).width;
+                this.ctx.font = '400 11px "JetBrains Mono", monospace';
+                this.ctx.fillStyle = '#94a3b8';
+                this.ctx.fillText(main, axisRightX - pipW - 1, y);
+            }
         }
 
         // Active price: horizontal line + flush right price pill with live candle countdown.
@@ -4415,16 +6925,18 @@ class OrderFlowChart {
             const activeBar = this.bars[curBarIdx];
             const lastClose = activeBar ? Number(activeBar.close) : 0;
             const yClose = this.priceToY(lastClose);
-            if (isFinite(yClose) && yClose > 0 && yClose < this.mainPlotHeight) {
+            if (isFinite(yClose) && lastClose > 0) {
                 const isBull = activeBar && activeBar.close >= activeBar.open;
                 const pillColor = isBull ? '#10b981' : '#f43f5e';
 
-                this.ctx.strokeStyle = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
-                this.ctx.lineWidth = 1.0;
-                this.ctx.beginPath();
-                this.ctx.moveTo(0, yClose);
-                this.ctx.lineTo(this.plotWidth, yClose);
-                this.ctx.stroke();
+                if (yClose >= 0 && yClose <= this.mainPlotHeight) {
+                    this.ctx.strokeStyle = isBull ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
+                    this.ctx.lineWidth = 1.0;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, yClose);
+                    this.ctx.lineTo(this.plotWidth, yClose);
+                    this.ctx.stroke();
+                }
 
                 const full = lastClose.toFixed(digits);
                 const main = full.slice(0, -1);
@@ -4442,7 +6954,11 @@ class OrderFlowChart {
                 this.ctx.fillStyle = pillColor;
                 if (typeof this.ctx.roundRect === 'function') {
                     this.ctx.beginPath();
-                    this.ctx.roundRect(pillX, pillY, pillW, pillH, [3, 0, 0, 3]);
+                    try {
+                        this.ctx.roundRect(pillX, pillY, pillW, pillH, [3, 0, 0, 3]);
+                    } catch (e) {
+                        this.ctx.roundRect(pillX, pillY, pillW, pillH, 3);
+                    }
                     this.ctx.fill();
                 } else {
                     this.ctx.fillRect(pillX, pillY, pillW, pillH);
@@ -4533,31 +7049,52 @@ class OrderFlowChart {
     }
 
     drawHUD() {
-        if (this.bars.length === 0) return;
-        const curBarIdx = (this.replayActive && this.replayIndex !== null)
-            ? Math.min(this.replayIndex, this.bars.length - 1)
-            : this.bars.length - 1;
-        const lastBar = this.bars[curBarIdx];
-        if (!lastBar) return;
-        const digits = this.priceDigits();
-        const isBullish = lastBar.close >= lastBar.open;
-        const color = isBullish ? '#089981' : '#f23645';
+        this.drawFeedIntegrityBadge();
+    }
 
-        this.ctx.textAlign = 'left';
-        this.ctx.font = '12px Inter, sans-serif';
-        this.ctx.fillStyle = '#e2e8f0';
-        this.ctx.fillText(`${this.symbol} · ${this.timeframe} · Core Engine v2`, 15, 20);
+    drawFeedIntegrityBadge() {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.font = '600 10px "JetBrains Mono", monospace';
 
-        const ohlcText = `O ${Number(lastBar.open).toFixed(digits)}  H ${Number(lastBar.high).toFixed(digits)}  L ${Number(lastBar.low).toFixed(digits)}  C ${Number(lastBar.close).toFixed(digits)}  `;
-        this.ctx.font = '11px monospace';
-        this.ctx.fillStyle = '#94a3b8';
-        this.ctx.fillText(ohlcText, 15, 38);
+        const startX = 14;
+        const startY = 10;
 
-        const textOffset = this.ctx.measureText(ohlcText).width;
-        const change = lastBar.close - lastBar.open;
-        const pct = lastBar.open ? (change / lastBar.open) * 100 : 0;
-        this.ctx.fillStyle = color;
-        this.ctx.fillText(`${change >= 0 ? '+' : ''}${change.toFixed(digits)} (${pct.toFixed(2)}%)`, 15 + textOffset, 38);
+        let heapMb = 'N/A';
+        if (typeof performance !== 'undefined' && performance.memory && performance.memory.usedJSHeapSize) {
+            heapMb = (performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(1);
+        }
+        const fpsVal = this.fps || 60;
+        const ftVal = (this.frameTimeMs || 0).toFixed(1);
+        const pingVal = this.wsPingMs || 0;
+        const telemText = `FPS: ${fpsVal} (${ftVal}ms) | PING: ${pingVal}ms | HEAP: ${heapMb}MB`;
+        const telemColor = (fpsVal >= 50 && (this.frameTimeMs || 0) <= 16.6) ? '#38bdf8' : (fpsVal >= 30 ? '#f59e0b' : '#ef4444');
+        const telemBg = 'rgba(15, 23, 42, 0.85)';
+
+        const padX = 8;
+        const w = ctx.measureText(telemText).width + padX * 2 + 12;
+        const h = 18;
+        ctx.fillStyle = telemBg;
+        ctx.strokeStyle = telemColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(startX, startY, w, h, 4);
+        else ctx.rect(startX, startY, w, h);
+        ctx.fill();
+        ctx.stroke();
+
+        // Status indicator dot
+        ctx.fillStyle = telemColor;
+        ctx.beginPath();
+        ctx.arc(startX + 9, startY + h / 2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(telemText, startX + 18, startY + h / 2);
+
+        ctx.restore();
     }
 
     drawFollowPriceButton() {

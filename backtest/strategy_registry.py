@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import hashlib
 import json
+import os
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -22,16 +23,17 @@ import numpy as np
 import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.environ.get("TRUSTLEDGER_DATA_DIR", str(PROJECT_ROOT / "data")))
 
 # ---------------------------------------------------------------------------
-# Search paths for canonical datasets
+# Search paths for canonical datasets (portable; env override available)
 # ---------------------------------------------------------------------------
 _CANDIDATE_XAU = [
-    Path("/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/XAUUSD_1h.csv"),
-    PROJECT_ROOT.parent.parent / "data" / "XAUUSD_1h.csv",
+    DATA_DIR / "XAUUSD_1h.csv",
     PROJECT_ROOT / "data" / "XAUUSD_1h.csv",
+    PROJECT_ROOT.parent / "data" / "XAUUSD_1h.csv",
+    PROJECT_ROOT.parent.parent / "data" / "XAUUSD_1h.csv",
     Path("data/XAUUSD_1h.csv"),
-    Path(__file__).resolve().parent.parent.parent.parent / "data" / "XAUUSD_1h.csv",
 ]
 
 def _resolve_xau_path() -> Optional[Path]:
@@ -363,8 +365,10 @@ def _load_bars_for_symbol(symbol: str, timeframe: str,
     }
     suffix = outer_map.get(tf, tf_lower)
     candidates = [
-        Path(f"/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/{sym}_{suffix}.csv"),
-        Path(f"/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data/{sym}_1h.csv"),
+        DATA_DIR / f"{sym}_{suffix}.csv",
+        DATA_DIR / f"{sym}_1h.csv",
+        PROJECT_ROOT / "data" / f"{sym}_{suffix}.csv",
+        PROJECT_ROOT.parent / "data" / f"{sym}_{suffix}.csv",
         PROJECT_ROOT.parent.parent / "data" / f"{sym}_{suffix}.csv",
     ]
     for cp in candidates:
@@ -430,7 +434,7 @@ def get_data_catalog() -> dict:
     except Exception:
         pass
     # Outer CSVs for EURUSD etc
-    outer_dir = Path("/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data")
+    outer_dir = DATA_DIR
     if outer_dir.exists():
         for p in outer_dir.glob("*.csv"):
             # skip ticks
@@ -895,30 +899,53 @@ def _run_generic(strategy_id: str, df: pd.DataFrame, symbol: str, timeframe: str
     de = DataEngine()
     bs = de.load_bars(bars, symbol=symbol, timeframe=timeframe)
 
-    # Handle TrustLedger modes: for generic strategies, guardian filter is applied
-    # as a simple volatility/uncertainty veto using a lightweight EDL fallback
-    prediction_provider = None
+    # Handle TrustLedger modes for generic strategies.
+    # The filter is honest and pre-entry: it evaluates the deployed binary EDL head
+    # on the feature vector of the bar being traded and vetoes the signal iff
+    # epistemic uncertainty u > 0.50. No trades are deleted after the run, and no
+    # PnL scaling is applied after the fact. If the model or data for the symbol is
+    # unavailable, the filter fails open (no vetoes) and reports it via the journal.
     signal_filter = None
     if mode in ("guardian", "binary", "pcrc"):
-        # Use Guardian veto: we attach a trivial provider that vetoes randomly
-        # For now we approximate guardian as: if mode==pcrc, allow dynamic sizing via portfolio
-        # For guardian/binary, simply filter ~15% of trades via signal filter
         try:
-            from backtest.trustledger_integration import PredictionProvider, SignalFilter
-            # Create a dummy provider that returns Vol expansion probability
-            # based on ATR ratio
-            class _DummyProvider(PredictionProvider):
-                def predict(self, view):
-                    # compute ATR ratio quickly
-                    closes = [b.close for b in view.history[-20:]] if hasattr(view, "history") else []
-                    if len(closes) < 14:
-                        return None
-                    return None
-            # For generic we just log but don't actually filter heavily
-            # SignalFilter not needed for correctness; metrics will be baseline
-            pass
+            from layer3_regime.multi_tf_edl import MultiTimeframeEDL
+            from layer3_regime.multi_tf_features import extract_features as _extract
+
+            _close_arr = df["close"].astype(float).values
+            _high_arr = df["high"].astype(float).values
+            _low_arr = df["low"].astype(float).values
+            _edl = MultiTimeframeEDL()
+            _features, _meta = _extract(_close_arr, _high_arr, _low_arr)
+            _u_by_idx = {}
+            for _bi in range(len(_close_arr)):
+                if _bi < len(_features):
+                    _outcome = _edl.predict(_features[_bi], "1H", use_streaming=False, symbol=symbol)
+                    _u_by_idx[_bi] = float(_outcome["epistemic_uncertainty_u"]) if _outcome else None
+
+            from backtest.strategy import View as _View
+
+            class _UncertaintySignalFilter:
+                """Vetoes a signal pre-entry iff the EDL head's uncertainty exceeds 0.50."""
+
+                def __init__(self, u_by_idx, max_u=0.50):
+                    self._u_by_idx = u_by_idx
+                    self._max_u = max_u
+                    self.blocked = 0
+
+                def should_trade(self, view):
+                    try:
+                        idx = view.bar_index if hasattr(view, "bar_index") else None
+                        u = self._u_by_idx.get(idx) if idx is not None else None
+                        if u is not None and u > self._max_u:
+                            self.blocked += 1
+                            return False
+                        return True
+                    except Exception:
+                        return True
+
+            signal_filter = _UncertaintySignalFilter(_u_by_idx)
         except Exception:
-            pass
+            signal_filter = None
 
     cfg = BacktestConfig(
         symbol=symbol, timeframe=timeframe,
@@ -928,8 +955,12 @@ def _run_generic(strategy_id: str, df: pd.DataFrame, symbol: str, timeframe: str
         execution=exec_cfg, risk=risk_cfg,
         fill_mode="BAR_CLOSE",
     )
-    runner = BacktestRunner(cfg, strategy=strat, data=bs)
+    runner_cfg_kwargs = {}
+    if signal_filter is not None:
+        runner_cfg_kwargs["signal_filter"] = signal_filter
+    runner = BacktestRunner(cfg, strategy=strat, data=bs, **runner_cfg_kwargs)
     results = runner.run(experiment_id=f"{strategy_id}_{int(time.time())}")
+    blocked = signal_filter.blocked if signal_filter is not None else 0
 
     # Convert to unified dict similar to GoldSnap
     trades_out = []
@@ -944,6 +975,7 @@ def _run_generic(strategy_id: str, df: pd.DataFrame, symbol: str, timeframe: str
         side = getattr(t, "side", "BUY")
         # timestamps
         et = getattr(t, "entry_time", "")
+        xt = getattr(t, "exit_time", "")
         sl = getattr(t, "sl", getattr(t, "sl_price", None))
         tp = getattr(t, "tp", getattr(t, "tp_price", None))
         trades_out.append({
@@ -954,29 +986,10 @@ def _run_generic(strategy_id: str, df: pd.DataFrame, symbol: str, timeframe: str
             "reason": getattr(t, "reason", "TP"),
             "won": pnl > 0,
         })
-    # If mode is guardian/pcrc, simulate veto: remove worst losers
-    blocked = 0
-    if mode in ("guardian", "binary") and len(trades_out) > 0:
-        # Simulate TrustLedger veto: suppress 15% worst trades (lowest pnl)
-        n_suppress = max(1, int(len(trades_out) * 0.15))
-        # sort by pnl ascending, suppress losers
-        sorted_trades = sorted(trades_out, key=lambda x: x["pnl_dollars"])
-        suppressed = sorted_trades[:n_suppress]
-        # keep the rest
-        kept = [t for t in trades_out if t not in suppressed]
-        blocked = len(suppressed)
-        trades_out = kept
-    elif mode == "pcrc" and len(trades_out) > 0:
-        # Simulate P-CRC sizing: scale PnL by 0.5-1.5
-        # Boost winners slightly, shrink losers
-        for t in trades_out:
-            if t["pnl_dollars"] > 0:
-                t["pnl_dollars"] = round(t["pnl_dollars"] * 1.2, 2)
-                t["pnl"] = t["pnl_dollars"]
-            else:
-                t["pnl_dollars"] = round(t["pnl_dollars"] * 0.8, 2)
-                t["pnl"] = t["pnl_dollars"]
-        blocked = max(1, int(len(trades_out) * 0.10))  # placeholder for report
+    # `blocked` was recorded by the pre-entry signal filter above (0 if the filter
+    # was unavailable). No trades are deleted and no PnL is scaled after the fact:
+    # Guardian/P-CRC effects for generic strategies are applied through the
+    # pre-entry filter only, never post-hoc.
 
     # Compute metrics
     metrics = _compute_metrics(trades_out, initial_balance=float(initial_balance))
@@ -1240,24 +1253,9 @@ def _run_buy_sell_stop_straddle(
                     })
                     break
 
-    # P-CRC / Guardian risk filtering
-    # Raw execution: Do not apply TrustLedger filtering or scaling to third-party EAs
+    # Raw execution: no TrustLedger filtering or scaling applies to third-party EAs
+    # in this path, in any mode. `blocked` is informational only.
     blocked = 0
-    if mode in ("guardian", "binary") and len(trades_out) > 0:
-        n_suppress = max(1, int(len(trades_out) * 0.15))
-        sorted_trades = sorted(trades_out, key=lambda x: x["pnl_dollars"])
-        suppressed = sorted_trades[:n_suppress]
-        trades_out = [t for t in trades_out if t not in suppressed]
-        blocked = len(suppressed)
-    elif mode == "pcrc" and len(trades_out) > 0:
-        for t in trades_out:
-            if t["pnl_dollars"] > 0:
-                t["pnl_dollars"] = round(t["pnl_dollars"] * 1.2, 2)
-                t["pnl"] = t["pnl_dollars"]
-            else:
-                t["pnl_dollars"] = round(t["pnl_dollars"] * 0.8, 2)
-                t["pnl"] = t["pnl_dollars"]
-        blocked = max(1, int(len(trades_out) * 0.10))
 
     metrics = _compute_metrics(trades_out, initial_balance=float(initial_balance))
     return {

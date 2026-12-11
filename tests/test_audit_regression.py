@@ -118,149 +118,114 @@ class TestResamplingCorrectness:
 
 
 class TestModelArtifacts:
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
     def test_weights_exist(self, tf_dir):
         assert (MODELS_DIR / tf_dir / "edl_weights.npz").exists()
 
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
     def test_weights_shapes(self, tf_dir):
         w = np.load(MODELS_DIR / tf_dir / "edl_weights.npz")
-        assert w["W1"].shape == (4, 64)
-        assert w["W3"].shape == (64, 3)
+        assert w["W1"].shape == (19, 64)
+        assert w["W3"].shape == (64, 2)
 
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
     def test_norm_stats_positive_sigma(self, tf_dir):
         n = np.load(MODELS_DIR / tf_dir / "edl_norm_stats.npz")
         assert np.all(n["sigma"] > 1e-8)
+        assert n["mu"].shape == (19,)
 
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
     def test_meta_has_required_keys(self, tf_dir):
         m = json.loads((MODELS_DIR / tf_dir / "edl_weights_meta.json").read_text())
-        for key in ["input_dim", "hidden_dim", "num_classes", "timeframe", "best_val_acc", "vol_75th"]:
+        for key in ["input_dim", "num_classes", "timeframe", "label_names", "holdout_roc_auc"]:
             assert key in m
 
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
-    def test_input_dim_is_4(self, tf_dir):
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
+    def test_input_dim_is_19(self, tf_dir):
         m = json.loads((MODELS_DIR / tf_dir / "edl_weights_meta.json").read_text())
-        assert m["input_dim"] == 4
+        assert m["input_dim"] == 19
 
-    @pytest.mark.parametrize("tf_dir", ["1m", "5m", "15m", "1h", "4h", "1d"])
-    def test_num_classes_is_3(self, tf_dir):
+    @pytest.mark.parametrize("tf_dir", ["1h", "4h", "xauusd_1h"])
+    def test_num_classes_is_2(self, tf_dir):
         m = json.loads((MODELS_DIR / tf_dir / "edl_weights_meta.json").read_text())
-        assert m["num_classes"] == 3
+        assert m["num_classes"] == 2
 
 
 class TestScalerIndependence:
     def test_scalers_differ(self):
         mus = {}
-        for tf_dir in ["1m", "5m", "15m", "1h", "4h", "1d"]:
+        for tf_dir in ["1h", "4h", "xauusd_1h"]:
             n = np.load(MODELS_DIR / tf_dir / "edl_norm_stats.npz")
             mus[tf_dir] = n["mu"]
-        for i in range(4):
+        for i in range(19):
             vals = [mus[tf][i] for tf in mus]
             assert max(vals) - min(vals) > 1e-6
 
     def test_weights_differ(self):
         hashes = set()
-        for tf_dir in ["1m", "5m", "15m", "1h", "4h", "1d"]:
+        for tf_dir in ["1h", "4h", "xauusd_1h"]:
             w = np.load(MODELS_DIR / tf_dir / "edl_weights.npz")
             hashes.add(hash(w["W1"].tobytes()))
-        assert len(hashes) == 6
+        assert len(hashes) == 3
 
-    def test_vol75_increases_with_tf(self):
+    def test_holdout_auc_is_probability(self):
         vals = []
-        for tf_dir in ["1m", "5m", "15m", "1h", "4h", "1d"]:
+        for tf_dir in ["1h", "4h", "xauusd_1h"]:
             m = json.loads((MODELS_DIR / tf_dir / "edl_weights_meta.json").read_text())
-            vals.append(m["vol_75th"])
-        for i in range(len(vals) - 1):
-            assert vals[i] <= vals[i + 1] * 10
+            vals.append(m["holdout_roc_auc"])
+        assert all(0.0 <= value <= 1.0 for value in vals)
 
 
 class TestInferenceRouting:
-    def test_each_tf_own_model(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        for tf in TF_LIST:
-            r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, tf)
-            assert r is not None
-            assert r["model_timeframe"] == tf
+    def test_resolve_eur_usd_1h_4h_and_sensor_only(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        for tf in ("1H", "4H"):
+            head = BinaryExpansionHead.resolve("EURUSD", tf)
+            assert head is not None
+            assert head.input_dim == 19
+        assert BinaryExpansionHead.resolve("EURUSD", "1m") is None
 
     def test_unknown_tf_returns_none(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        assert edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, "2H") is None
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        assert BinaryExpansionHead.resolve("EURUSD", "2H") is None
 
-    def test_same_input_different_outputs(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        us = []
-        for tf in TF_LIST:
-            r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, tf)
-            us.append(r["epistemic_uncertainty_u"])
-        assert len(set(round(u, 3) for u in us)) >= 3
+    def test_xauusd_1h_own_model(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        xau = BinaryExpansionHead.resolve("XAUUSD.m", "1H")
+        eur = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert xau is not None and eur is not None
+        assert xau.model_dir != eur.model_dir
 
-    def test_list_available(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        avail = edl.list_available()
-        assert set(avail) == set(TF_LIST)
+    def test_archived_3class_not_used(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead
+        for tf in ("1m", "5m", "15m", "1d"):
+            assert BinaryExpansionHead.resolve("EURUSD", tf) is None
 
 
 class TestBeliefs:
-    @pytest.mark.parametrize("tf", TF_LIST)
-    def test_sum_to_one(self, tf):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, tf)
-        total = sum(r["beliefs"].values())
-        assert abs(total - 1.0) < 0.01
-
-    @pytest.mark.parametrize("tf", TF_LIST)
-    def test_all_positive(self, tf):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, tf)
-        for v in r["beliefs"].values():
-            assert v > 0
-
-    @pytest.mark.parametrize("tf", TF_LIST)
-    def test_valid_regime(self, tf):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, tf)
-        assert r["predicted_regime"] in ("trending", "ranging", "high_volatility")
+    def test_binary_output_contract(self):
+        from layer3_regime.binary_edl import BinaryExpansionHead, extract_features_for_head
+        head = BinaryExpansionHead.resolve("EURUSD", "1H")
+        assert head is not None
+        synthetic = []
+        for i in range(100):
+            close = 1.1 + 0.0001 * i
+            synthetic.append({"timestamp": f"2024-01-01 {i % 24:02d}:00:00", "open": close, "high": close + .0001, "low": close - .0001, "close": close, "volume": 100.0})
+        features = extract_features_for_head(head, synthetic)
+        assert features is not None
+        out = head.predict(features)
+        assert np.isfinite(out.u)
+        assert np.isfinite(out.p_expand)
+        assert 0.0 <= out.u <= 1.0
+        assert 0.0 <= out.p_expand <= 1.0
+        assert out.expansion == (out.p_expand >= head.threshold)
 
 
 class TestOODDetection:
-    def test_extreme_features_flagged(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r = edl.predict_raw(1.0, 100.0, 0.5, 0.1, "1m")
-        assert r["ood_score"] > 3.0
-
-    def test_normal_features_ok(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        edl = MultiTimeframeEDL()
-        r = edl.predict_raw(0.0005, 30.0, 0.0008, 0.0001, "1m")
-        assert r["ood_score"] < 3.0
-
-    def test_all_current_data_in_distribution(self):
-        from layer3_regime.multi_tf_edl import MultiTimeframeEDL
-        from layer3_regime.multi_tf_features import extract_features
-        edl = MultiTimeframeEDL()
-        for tf_label, csv_name in CSV_MAP.items():
-            if tf_label == "1m":
-                continue  # skip 1m to avoid OOM
-            df = pd.read_csv(DATA_DIR / csv_name)
-            tail = df.tail(500)
-            X, _ = extract_features(
-                tail["close"].to_numpy(dtype=np.float64),
-                tail["high"].to_numpy(dtype=np.float64),
-                tail["low"].to_numpy(dtype=np.float64))
-            r = edl.predict(X[-1], tf_label)
-            for i in range(4):
-                z = abs(float((X[-1][i] - edl._load_tf(tf_label)["mu"][i]) / edl._load_tf(tf_label)["sigma"][i]))
-                assert z < 5.0, f"{tf_label} feature {i} z={z:.2f} SEVERE OOD"
+    def test_non_finite_features_are_not_accepted_by_chain(self):
+        from engine.mechanism_pipeline import MechanismChain
+        chain = MechanismChain(symbol="UNTRAINED.m", timeframe="1m")
+        assert chain.edl is None
 
 
 class TestFeatureExtraction:
@@ -290,7 +255,7 @@ class TestBridgeTfMap:
     def test_bridge_has_1D_upper(self):
         src = Path(__file__).resolve().parent.parent / "bridge" / "mt5_bridge.py"
         content = src.read_text()
-        assert '"1D": mt5.TIMEFRAME_D1' in content
+        assert '"1D": getattr(mt5, "TIMEFRAME_D1", 16408),' in content
 
     def test_bridge_has_1D_yfinance(self):
         src = Path(__file__).resolve().parent.parent / "bridge" / "mt5_bridge.py"

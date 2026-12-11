@@ -294,7 +294,7 @@ def train_model(
     lr: float = 0.005,
     kl_weight: float = 0.1,
     patience: int = 15,
-    weights_path: str = "models/edl_weights.npz",
+    weights_path: str = "models/_archive_3class/edl_weights.npz",
     verbose: bool = True,
 ) -> TrainResult:
     Y_train_oh = _onehot(Y_train, model.K)

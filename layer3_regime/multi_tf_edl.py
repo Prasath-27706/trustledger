@@ -31,16 +31,17 @@ class MultiTimeframeEDL:
         self._gain_gamma = gain_gamma
         self._trackers: Dict[str, DirichletBayesianTracker] = {}
 
-    def get_tracker(self, timeframe: str, symbol: Optional[str] = None) -> DirichletBayesianTracker:
+    def get_tracker(self, timeframe: str, symbol: Optional[str] = None,
+                    num_classes: int = _K, class_names: Optional[list] = None) -> DirichletBayesianTracker:
         """Get or initialize the streaming Bayesian tracker for a symbol+timeframe pair."""
         tf = timeframe.lower()
-        key = f"{symbol.upper().strip()}:{tf}" if symbol else tf
+        key = f"{symbol.upper().strip()}:{tf}:K{num_classes}" if symbol else f"{tf}:K{num_classes}"
         if key not in self._trackers:
             self._trackers[key] = DirichletBayesianTracker(
-                num_classes=_K,
+                num_classes=num_classes,
                 decay_lambda=self._decay_lambda,
                 gain_gamma=self._gain_gamma,
-                class_names=_REGIME_NAMES,
+                class_names=class_names or _REGIME_NAMES,
             )
         return self._trackers[key]
 
@@ -60,12 +61,18 @@ class MultiTimeframeEDL:
         n = np.load(norm_path)
         with open(meta_path) as f:
             meta = json.load(f)
+        k = int(meta.get("num_classes", _K))
+        if w["W3"].shape[1] != k:
+            raise ValueError(
+                f"{model_dir}: metadata num_classes={k} but W3 has {w['W3'].shape[1]} outputs"
+            )
+        names = meta.get("label_names") or _REGIME_NAMES
         entry = {
             "W1": w["W1"], "b1": w["b1"],
             "W2": w["W2"], "b2": w["b2"],
             "W3": w["W3"], "b3": w["b3"],
             "mu": n["mu"], "sigma": n["sigma"],
-            "meta": meta,
+            "meta": meta, "K": k, "names": names,
         }
         self._cache[timeframe] = entry
         return entry
@@ -84,6 +91,8 @@ class MultiTimeframeEDL:
         entry = self._load_tf(timeframe)
         if entry is None:
             return None
+        K = entry["K"]
+        names = entry["names"]
         x = np.array(features_4d, dtype=np.float64).reshape(1, -1)
         x = ((x - entry["mu"]) / entry["sigma"]).astype(np.float32)
         W1, b1 = entry["W1"], entry["b1"]
@@ -97,24 +106,35 @@ class MultiTimeframeEDL:
         evidence = _softplus(logits)
 
         if use_streaming:
-            tracker = self.get_tracker(timeframe, symbol=symbol)
+            tracker = self.get_tracker(timeframe, symbol=symbol, num_classes=K, class_names=names)
             alpha_eff, S, u, _ = tracker.fuse(evidence[0])
-            beliefs = {r: float(alpha_eff[i] / S) for i, r in enumerate(_REGIME_NAMES)}
-            evidence_dict = {r: float(alpha_eff[i]) for i, r in enumerate(_REGIME_NAMES)}
+            raw_beliefs = [float(alpha_eff[i] / S) for i in range(K)]
+            raw_alphas = [float(alpha_eff[i]) for i in range(K)]
             max_idx = int(np.argmax(alpha_eff))
-            predicted_regime = _REGIME_NAMES[max_idx]
+            predicted_regime = names[max_idx]
             kl_drift = tracker.compute_kl_drift()
             streaming_active = True
         else:
             alphas = evidence + 1.0
             S = float(np.sum(alphas))
-            u = _K / S
-            beliefs = {r: float(alphas[0, i] / S) for i, r in enumerate(_REGIME_NAMES)}
-            evidence_dict = {r: float(alphas[0, i]) for i, r in enumerate(_REGIME_NAMES)}
+            u = K / S
+            raw_beliefs = [float(alphas[0, i] / S) for i in range(K)]
+            raw_alphas = [float(alphas[0, i]) for i in range(K)]
             max_idx = int(np.argmax(alphas))
-            predicted_regime = _REGIME_NAMES[max_idx]
+            predicted_regime = names[max_idx]
             kl_drift = 0.0
             streaming_active = False
+
+        if K == 2:
+            # Binary volatility-expansion head mapped onto the legacy 3-regime
+            # output contract expected by the Guardian and API callers.
+            p_exp = raw_beliefs[1]
+            beliefs = {"trending": 0.0, "ranging": raw_beliefs[0], "high_volatility": p_exp}
+            evidence_dict = {"trending": 0.0, "ranging": raw_alphas[0], "high_volatility": raw_alphas[1]}
+            predicted_regime = "high_volatility" if p_exp >= 0.5 else "ranging"
+        else:
+            beliefs = {r: raw_beliefs[i] for i, r in enumerate(names)}
+            evidence_dict = {r: raw_alphas[i] for i, r in enumerate(names)}
 
         raw_z = (x[0] - 0)  # already normalised, so x IS the z-score
         ood_score = float(np.mean(np.abs(raw_z)))

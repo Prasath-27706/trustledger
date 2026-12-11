@@ -43,11 +43,29 @@ class MetaCognitiveGuardian:
         self,
         min_composite_score: float = 0.65,
         max_conformal_radius: float = 0.02,
-        max_epistemic_uncertainty: float = 0.50
+        max_epistemic_uncertainty: float = 0.50,
+        max_conformal_radius_atr: Optional[float] = None
     ) -> None:
         self.min_composite_score = min_composite_score
-        self.max_conformal_radius = max_conformal_radius  # Maximum allowable risk interval radius
+        # Radius ceiling in PRICE-RELATIVE units (fraction of price). Used when
+        # no volatility normaliser is configured.
+        self.max_conformal_radius = max_conformal_radius
+        # Radius ceiling in ATR units. Setting it switches this guardian to the
+        # volatility-normalised unit: the interval is judged against the
+        # instrument's current ATR instead of a fixed percentage of price, so
+        # the same ceiling means the same thing in a quiet tape and in a shock.
+        # Exactly one unit is ever active, and the active ceiling is the one
+        # matching it -- never a fixed percentage silently compared to an ATR
+        # ratio (the B4 class of bug).
+        if max_conformal_radius_atr is not None and max_conformal_radius_atr <= 0.0:
+            raise ValueError("max_conformal_radius_atr must be > 0 when set")
+        self.max_conformal_radius_atr = max_conformal_radius_atr
         self.max_epistemic_uncertainty = max_epistemic_uncertainty
+
+    @property
+    def radius_unit(self) -> str:
+        """Unit of the ACTIVE radius ceiling: 'relative' or 'atr'."""
+        return "atr" if self.max_conformal_radius_atr is not None else "relative"
 
     def evaluate_feed_sanity(self, feed: MarketFeedHealth) -> float:
         """Computes feed sanity score S_feed in [0.0, 1.0]."""
@@ -60,18 +78,29 @@ class MetaCognitiveGuardian:
             
         return max(0.0, 1.0 - (feed.latency_ms / 2000.0) * 0.3)
 
-    def evaluate_calibration_drift(self, conformal_radius: float, brier_score: Optional[float] = None) -> float:
-        """Computes calibration health score S_drift in [0.0, 1.0]."""
-        if conformal_radius > self.max_conformal_radius:
+    def evaluate_calibration_drift(self, conformal_radius: float,
+                                   brier_score: Optional[float] = None,
+                                   radius_ceiling: Optional[float] = None) -> float:
+        """Computes calibration health score S_drift in [0.0, 1.0].
+
+        `conformal_radius` must already be in the ACTIVE unit (relative or ATR)
+        and `radius_ceiling` must be the matching ceiling; when omitted the
+        price-relative ceiling is assumed, which keeps the historical signature
+        meaningful for direct callers.
+        """
+        ceiling = self.max_conformal_radius if radius_ceiling is None else radius_ceiling
+        if conformal_radius > ceiling:
             return 0.1  # Significant interval expansion / high risk
-            
-        radius_ratio = conformal_radius / self.max_conformal_radius
+
+        radius_ratio = conformal_radius / max(ceiling, 1e-12)
         score = 1.0 - radius_ratio * 0.5
-        
+
         if brier_score is not None:
-            # Penalize high Brier score (poor calibration)
-            score -= min(0.3, brier_score)
-            
+            # Penalize high Brier score (poor calibration). This is the
+            # self-audit signal: stated confidence that does not match realised
+            # outcomes must reduce how much the system trusts its own output.
+            score -= min(0.3, max(0.0, float(brier_score)))
+
         return max(0.0, score)
 
     def evaluate_regime_fit(self, regime: Regime, regime_entropy: float) -> float:
@@ -93,10 +122,38 @@ class MetaCognitiveGuardian:
         regime_entropy: float = 0.2,
         brier_score: Optional[float] = None,
         epistemic_uncertainty: float = 0.0,
-        vol_expansion_detected: Optional[bool] = None
+        vol_expansion_detected: Optional[bool] = None,
+        volatility_ratio: Optional[float] = None
     ) -> GuardianDecision:
+        """Evaluate the self-awareness vector and return a gate decision.
+
+        `conformal_radius` is always a PRICE-RELATIVE radius (q / price).
+        When this guardian has `max_conformal_radius_atr` set, `volatility_ratio`
+        (ATR / price) is required and the radius is converted to ATR units so it
+        is judged against the instrument's current volatility rather than a
+        fixed percentage of price.
+        """
+        if self.max_conformal_radius_atr is not None:
+            if volatility_ratio is None or volatility_ratio <= 0.0:
+                # No ATR yet (warm-up) or a malformed scale. Fail CLOSED rather
+                # than fall back to the price-relative test: comparing a
+                # relative radius against an ATR ceiling is the E9/B4 defect.
+                return GuardianDecision(
+                    approved=False, composite_score=0.0,
+                    refusal_reason="RADIUS_SCALE_UNAVAILABLE",
+                    metrics={"radius_unit": self.radius_unit,
+                             "radius_ceiling": self.max_conformal_radius_atr,
+                             "conformal_radius": conformal_radius,
+                             "volatility_ratio": volatility_ratio})
+            radius_units = conformal_radius / max(float(volatility_ratio), 1e-12)
+            radius_ceiling = self.max_conformal_radius_atr
+        else:
+            radius_units = conformal_radius
+            radius_ceiling = self.max_conformal_radius
+
         s_feed = self.evaluate_feed_sanity(feed_health)
-        s_drift = self.evaluate_calibration_drift(conformal_radius, brier_score)
+        s_drift = self.evaluate_calibration_drift(
+            radius_units, brier_score, radius_ceiling=radius_ceiling)
         s_regime = self.evaluate_regime_fit(regime, regime_entropy)
         
         # Penalize regime health if EDL model exhibits high epistemic uncertainty u
@@ -115,6 +172,11 @@ class MetaCognitiveGuardian:
             "vector_hull_distance": math.sqrt(dist_sq),
             "m_t": m_t,
             "conformal_radius": conformal_radius,
+            "radius_units": radius_units,
+            "radius_ceiling": radius_ceiling,
+            "radius_unit": self.radius_unit,
+            "volatility_ratio": volatility_ratio,
+            "brier_score": brier_score,
             "vol_expansion_detected": vol_expansion_detected
         }
 
@@ -122,7 +184,7 @@ class MetaCognitiveGuardian:
         if feed_health.is_stale:
             return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="STALE_MARKET_FEED", metrics=metrics)
 
-        if conformal_radius > self.max_conformal_radius:
+        if radius_units > radius_ceiling:
             return GuardianDecision(approved=False, composite_score=m_t, refusal_reason="CONFORMAL_RADIUS_EXCEEDED", metrics=metrics)
 
         if epistemic_uncertainty > self.max_epistemic_uncertainty:

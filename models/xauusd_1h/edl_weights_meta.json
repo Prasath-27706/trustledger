@@ -1,0 +1,233 @@
+{
+  "num_classes": 2,
+  "input_dim": 19,
+  "feature_names": [
+    "atr_z240",
+    "rv_z240",
+    "rv6_120",
+    "atr6_48",
+    "park14_48",
+    "adx14_scaled",
+    "eff10",
+    "eff24",
+    "ret3_rv",
+    "ret6_rv",
+    "range_atr",
+    "dist_hi24",
+    "dist_lo24",
+    "z_ema24",
+    "body_ratio",
+    "vol_ratio",
+    "sin_hr",
+    "cos_hr",
+    "london_ny"
+  ],
+  "architecture": "19->64(LN+SiLU)->64(LN+SiLU)->2",
+  "clip_z": 6.0,
+  "label_names": [
+    "NO_EXPANSION",
+    "VOL_EXPANSION"
+  ],
+  "label_definition": "persistent expansion H=12: |close[t+H]-close[t]|/ATR14 > 1.2 & efficiency > 0.35",
+  "timeframe": "1H",
+  "dataset": "XAUUSD_1h.csv pure-1H (>=2019-06-03 16:00)",
+  "prediction_horizon": 12,
+  "samples_total": 40939,
+  "train_samples": 16349,
+  "val_samples": 2886,
+  "holdout_samples": 21704,
+  "holdout_cutoff": "2023-01-01",
+  "operating_threshold": 0.33,
+  "threshold_selection": "validation F1 subject to pred_pos_rate in [0.12, 0.26]",
+  "validation_best_acc": 0.6126,
+  "validation_mean_u": 0.3258,
+  "validation_protocol": "chronological <2023-01-01 (85/15 train/val), >=2023-01-01 untouched holdout",
+  "best_val_auc": 0.5623,
+  "best_epoch": 27,
+  "holdout_acc": 0.5943,
+  "holdout_bal_acc": 0.5199,
+  "holdout_roc_auc": 0.5417,
+  "holdout_recall_pos": 0.2908,
+  "holdout_precision_pos": 0.3713,
+  "holdout_pred_pos_rate": 0.2644,
+  "holdout_pos_rate": 0.3376,
+  "holdout_mean_u": 0.3229,
+  "holdout_u_err_auc": 0.6309,
+  "history": [
+    {
+      "ep": 1,
+      "val_auc": 0.5155,
+      "val_u": 0.4782
+    },
+    {
+      "ep": 2,
+      "val_auc": 0.5337,
+      "val_u": 0.3952
+    },
+    {
+      "ep": 3,
+      "val_auc": 0.5374,
+      "val_u": 0.3465
+    },
+    {
+      "ep": 4,
+      "val_auc": 0.5379,
+      "val_u": 0.3124
+    },
+    {
+      "ep": 5,
+      "val_auc": 0.5386,
+      "val_u": 0.287
+    },
+    {
+      "ep": 6,
+      "val_auc": 0.5399,
+      "val_u": 0.2685
+    },
+    {
+      "ep": 7,
+      "val_auc": 0.5378,
+      "val_u": 0.2549
+    },
+    {
+      "ep": 8,
+      "val_auc": 0.539,
+      "val_u": 0.2456
+    },
+    {
+      "ep": 9,
+      "val_auc": 0.5401,
+      "val_u": 0.2396
+    },
+    {
+      "ep": 10,
+      "val_auc": 0.5403,
+      "val_u": 0.2371
+    },
+    {
+      "ep": 11,
+      "val_auc": 0.5414,
+      "val_u": 0.2369
+    },
+    {
+      "ep": 12,
+      "val_auc": 0.5447,
+      "val_u": 0.2396
+    },
+    {
+      "ep": 13,
+      "val_auc": 0.5461,
+      "val_u": 0.2444
+    },
+    {
+      "ep": 14,
+      "val_auc": 0.5521,
+      "val_u": 0.2505
+    },
+    {
+      "ep": 15,
+      "val_auc": 0.5521,
+      "val_u": 0.2605
+    },
+    {
+      "ep": 16,
+      "val_auc": 0.556,
+      "val_u": 0.2724
+    },
+    {
+      "ep": 17,
+      "val_auc": 0.5541,
+      "val_u": 0.2885
+    },
+    {
+      "ep": 18,
+      "val_auc": 0.5537,
+      "val_u": 0.3055
+    },
+    {
+      "ep": 19,
+      "val_auc": 0.5557,
+      "val_u": 0.3174
+    },
+    {
+      "ep": 20,
+      "val_auc": 0.5573,
+      "val_u": 0.3227
+    },
+    {
+      "ep": 21,
+      "val_auc": 0.5601,
+      "val_u": 0.3217
+    },
+    {
+      "ep": 22,
+      "val_auc": 0.5589,
+      "val_u": 0.3257
+    },
+    {
+      "ep": 23,
+      "val_auc": 0.5581,
+      "val_u": 0.3237
+    },
+    {
+      "ep": 24,
+      "val_auc": 0.5586,
+      "val_u": 0.323
+    },
+    {
+      "ep": 25,
+      "val_auc": 0.5562,
+      "val_u": 0.3217
+    },
+    {
+      "ep": 26,
+      "val_auc": 0.56,
+      "val_u": 0.324
+    },
+    {
+      "ep": 27,
+      "val_auc": 0.5623,
+      "val_u": 0.3258
+    },
+    {
+      "ep": 28,
+      "val_auc": 0.5604,
+      "val_u": 0.3248
+    },
+    {
+      "ep": 29,
+      "val_auc": 0.5576,
+      "val_u": 0.3241
+    },
+    {
+      "ep": 30,
+      "val_auc": 0.5607,
+      "val_u": 0.3255
+    },
+    {
+      "ep": 31,
+      "val_auc": 0.5583,
+      "val_u": 0.325
+    },
+    {
+      "ep": 32,
+      "val_auc": 0.5612,
+      "val_u": 0.3283
+    },
+    {
+      "ep": 33,
+      "val_auc": 0.5593,
+      "val_u": 0.3256
+    },
+    {
+      "ep": 34,
+      "val_auc": 0.5583,
+      "val_u": 0.3267
+    },
+    {
+      "ep": 35,
+      "val_auc": 0.5587,
+      "val_u": 0.3243
+    }
+  ]
+}

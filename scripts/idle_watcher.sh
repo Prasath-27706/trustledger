@@ -25,21 +25,21 @@ grace_ticks=$(( GRACE_SEC / POLL_SEC ))
 log() { echo "[watcher $(date +%H:%M:%S)] $*" ; }
 
 is_editor_open() {
-  # 1. VS Code / Antigravity inside VS Code: any "code" process whose cwd or open file is under VAULT
-  #    We use lsof cwd check + marker mtime < 120s as signal.
+  # VS Code: only detect when vault is EXPLICITLY opened (marker from tasks.json)
+  # This prevents services from starting when VS Code just remembers the vault folder
   local editor_pid_exists=0
 
-  # Marker touched by tasks.json on folderOpen — consider recent (<65s) as hint
+  # 1. Marker touched by tasks.json on folderOpen — this is the ONLY reliable signal
   if [[ -f "$MARKER" ]]; then
     local age
     age=$(($(date +%s) - $(stat -c %Y "$MARKER" 2>/dev/null || echo 0)))
     if (( age < 65 )); then
+      # Marker is fresh — check if VS Code is still running
       if pgrep -x "code" >/dev/null 2>&1; then
-        if lsof -a -c code 2>/dev/null | grep -q "MT Software"; then
-          editor_pid_exists=1
-        fi
+        editor_pid_exists=1
       fi
     else
+      # Stale marker, remove
       rm -f "$MARKER" 2>/dev/null || true
     fi
   fi
@@ -48,30 +48,13 @@ is_editor_open() {
     return 0
   fi
 
-  # 1b. Fallback: VS Code with vault open even without marker (tasks may not have run)
-  # Use any open file under VAULT (VS Code keeps vault files open), not just cwd
-  if pgrep -x "code" >/dev/null 2>&1; then
-    # Fast check: any code process with vault in cwd or open files
-    for pid in $(pgrep -x code 2>/dev/null); do
-      if readlink -f "/proc/$pid/cwd" 2>/dev/null | grep -q "MT Software"; then return 0; fi
-      if tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "MT Software"; then return 0; fi
-    done
-    if lsof -a -c code 2>/dev/null | grep -q "MT Software"; then
-      return 0
-    fi
-  fi
-
-  # 2. opencode standalone: any opencode process whose cwd is VAULT or child
-  #    Check via pwdx or /proc/<pid>/cwd
+  # 2. opencode: only detect when running inside VS Code with vault open
+  #    (standalone opencode without vault should not trigger services)
   if pgrep -x "opencode" >/dev/null 2>&1; then
     for pid in $(pgrep -x opencode 2>/dev/null); do
       local cwd
       cwd=$(readlink -f "/proc/$pid/cwd" 2>/dev/null || echo "")
       if [[ "$cwd" == "$VAULT"* || "$cwd" == *"trustledger_repo_skeleton"* ]]; then
-        return 0
-      fi
-      # also check cmdline contains vault
-      if tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "MT Software"; then
         return 0
       fi
     done

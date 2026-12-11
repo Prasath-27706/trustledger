@@ -9,6 +9,7 @@ Compares:
 
 import os
 import sys
+import json
 import math
 import numpy as np
 import pandas as pd
@@ -18,10 +19,31 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth, Regime
+from layer3_regime.binary_edl import BinaryExpansionHead
+from layer3_regime.stationary_features import extract_stationary_features_batch
+from layer4_calibration.pcrc import ProvenanceConformalController
 
-DATA_PATH = Path(__file__).resolve().parent.parent.parent.parent / "data" / "XAUUSD_1h.csv"
-if not DATA_PATH.exists():
-    DATA_PATH = Path("data/XAUUSD_1h.csv")
+
+def _resolve_data_path() -> Path:
+    env = os.environ.get("TRUSTLEDGER_DATA_DIR")
+    candidates = []
+    if env:
+        candidates.append(Path(env) / "XAUUSD_1h.csv")
+    candidates.extend(
+        [
+            PROJECT_ROOT / "data" / "XAUUSD_1h.csv",
+            PROJECT_ROOT.parent / "data" / "XAUUSD_1h.csv",
+            PROJECT_ROOT.parent.parent / "data" / "XAUUSD_1h.csv",
+            Path("data/XAUUSD_1h.csv"),
+        ]
+    )
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return Path("data/XAUUSD_1h.csv")
+
+
+DATA_PATH = _resolve_data_path()
 
 MODEL_DIR = PROJECT_ROOT / "models" / "xauusd_1h"
 
@@ -32,28 +54,18 @@ def softplus(x: np.ndarray) -> np.ndarray:
 
 class XAUUSDDirichletModel:
     def __init__(self, model_dir: Path):
-        w = np.load(model_dir / "edl_weights.npz")
-        n = np.load(model_dir / "edl_norm_stats.npz")
-        self.W1, self.b1 = w["W1"], w["b1"].flatten()
-        self.W2, self.b2 = w["W2"], w["b2"].flatten()
-        self.W3, self.b3 = w["W3"], w["b3"].flatten()
-        self.mu, self.sigma = n["mu"], n["sigma"]
+        self._head = BinaryExpansionHead(str(model_dir))
+        self.input_dim = self._head.input_dim
+        self.K = int(self._head.meta.get("num_classes", 2))
 
-    def predict(self, feat_4d: np.ndarray) -> dict:
-        x_norm = (feat_4d.flatten() - self.mu) / self.sigma
-        h1 = np.maximum(0.0, x_norm @ self.W1 + self.b1)
-        h2 = np.maximum(0.0, h1 @ self.W2 + self.b2)
-        e = softplus(h2 @ self.W3 + self.b3)
-        alpha = e + 1.0
-        S = float(np.sum(alpha))
-        u = float(3.0 / S)
-        beliefs = (e / S).flatten()
+    def predict(self, feat: np.ndarray) -> dict:
+        out = self._head.predict(feat)
         return {
-            "u": u,
-            "vol_expansion_prob": float(beliefs[2]),
-            "trending_prob": float(beliefs[0]),
-            "ranging_prob": float(beliefs[1]),
-            "S": S
+            "u": out.u,
+            "vol_expansion_prob": out.p_expand,
+            "trending_prob": 0.0,
+            "ranging_prob": max(0.0, 1.0 - out.p_expand - out.u),
+            "S": 2.0 / max(out.u, 1e-9),
         }
 
 
@@ -144,8 +156,19 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
 
     use_tl = (mode != "baseline")
     edl = XAUUSDDirichletModel(MODEL_DIR) if use_tl else None
+    X_19f = None
+    if edl is not None and edl.input_dim == 19:
+        vols = df['volume'].values if 'volume' in df.columns else np.full(n, 100.0)
+        X_19f, _, _ = extract_stationary_features_batch(
+            df['open'].values, high, low, close, vols, timestamps
+        )
     guardian = MetaCognitiveGuardian(min_composite_score=0.65, max_epistemic_uncertainty=0.50) if use_tl else None
     feed = MarketFeedHealth(latency_ms=15.0, bid_ask_spread=0.35, normal_spread_baseline=0.35)
+    # Real P-CRC controller: non-conformity weighted by provenance-graph distance.
+    pcrc = ProvenanceConformalController(target_coverage=0.95, slippage_penalty_gamma=0.5, prov_scale=1.0) if mode == "pcrc" else None
+    prev_node_id = None
+    q_rel_hist = []
+    trade_seq = 0
 
     spread = 0.35  # $35/lot institutional gold spread
     base_lots = 0.10
@@ -236,6 +259,19 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
                     "reason": exit_reason,
                     "won": pnl_dollars > 0
                 })
+                if pcrc is not None:
+                    node_id = f"trade_{trade_seq}"
+                    trade_seq += 1
+                    pcrc.record_execution(
+                        node_id=node_id,
+                        prediction=float(pos_entry),
+                        actual_outcome=float(exit_price),
+                        slippage=spread / 2.0,
+                        timestamp=float(i),
+                        depth=1,
+                        parent_id=prev_node_id,
+                    )
+                    prev_node_id = node_id
                 in_position = False
 
         # 2. Update Swing Levels
@@ -265,7 +301,7 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
                     u_val = 0.0
 
                     if use_tl:
-                        feat = np.array([atr[i] / max(close[i], 1e-4), adx[i], real_vol[i], log_ret[i]])
+                        feat = X_19f[i] if X_19f is not None else np.array([atr[i] / max(close[i], 1e-4), adx[i], real_vol[i], log_ret[i]])
                         edl_out = edl.predict(feat)
                         u_val = edl_out["u"]
                         is_exp = (norm_ratio[i] > 1.05) and (edl_out["vol_expansion_prob"] > 0.15 or edl_out["trending_prob"] > 0.35)
@@ -281,16 +317,26 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
                             approved = False
                             refusal_reason = dec.refusal_reason
                         elif mode == "pcrc":
-                            # P-CRC Conformal Calibration Sizing:
-                            # 1. Ultra-low uncertainty (u < 0.25) & Expansion: scale to 1.5x (0.15 lots)
-                            # 2. Moderate uncertainty (0.38 < u <= 0.50): scale down to 0.5x (0.05 lots)
-                            # 3. Nominal (0.25 <= u <= 0.38): 1.0x (0.10 lots)
+                            # P-CRC: the provenance-conditioned conformal quantile of past
+                            # execution non-conformity sets the size; u selects the ladder
+                            # rung and can only shrink it further. Calibrated BEFORE this
+                            # trade settles, so no outcome leaks into its own sizing.
+                            interval = pcrc.calibrate_prediction(
+                                prediction=float(close[i]),
+                                current_time=float(i),
+                                anchor_id=prev_node_id,
+                            )
+                            q_rel = interval.quantile_q / max(float(close[i]), 1e-9)
+                            q_rel_hist.append(q_rel)
+                            q_ref = float(np.median(q_rel_hist))
+                            conf_scale = float(np.clip(q_ref / q_rel, 0.0, 1.5)) if q_rel > 0 else 1.0
                             if u_val < 0.25 and is_exp:
-                                trade_lots = 0.15
+                                u_scale = 1.5
                             elif u_val > 0.38:
-                                trade_lots = 0.05
+                                u_scale = 0.5
                             else:
-                                trade_lots = 0.10
+                                u_scale = 1.0
+                            trade_lots = round(base_lots * min(u_scale, conf_scale), 2)
 
                     if approved:
                         in_position = True
@@ -323,7 +369,7 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
                     u_val = 0.0
 
                     if use_tl:
-                        feat = np.array([atr[i] / max(close[i], 1e-4), adx[i], real_vol[i], log_ret[i]])
+                        feat = X_19f[i] if X_19f is not None else np.array([atr[i] / max(close[i], 1e-4), adx[i], real_vol[i], log_ret[i]])
                         edl_out = edl.predict(feat)
                         u_val = edl_out["u"]
                         is_exp = (norm_ratio[i] > 1.05) and (edl_out["vol_expansion_prob"] > 0.15 or edl_out["trending_prob"] > 0.35)
@@ -339,12 +385,26 @@ def run_simulation(df: pd.DataFrame, mode: str = "baseline") -> dict:
                             approved = False
                             refusal_reason = dec.refusal_reason
                         elif mode == "pcrc":
+                            # P-CRC: the provenance-conditioned conformal quantile of past
+                            # execution non-conformity sets the size; u selects the ladder
+                            # rung and can only shrink it further. Calibrated BEFORE this
+                            # trade settles, so no outcome leaks into its own sizing.
+                            interval = pcrc.calibrate_prediction(
+                                prediction=float(close[i]),
+                                current_time=float(i),
+                                anchor_id=prev_node_id,
+                            )
+                            q_rel = interval.quantile_q / max(float(close[i]), 1e-9)
+                            q_rel_hist.append(q_rel)
+                            q_ref = float(np.median(q_rel_hist))
+                            conf_scale = float(np.clip(q_ref / q_rel, 0.0, 1.5)) if q_rel > 0 else 1.0
                             if u_val < 0.25 and is_exp:
-                                trade_lots = 0.15
+                                u_scale = 1.5
                             elif u_val > 0.38:
-                                trade_lots = 0.05
+                                u_scale = 0.5
                             else:
-                                trade_lots = 0.10
+                                u_scale = 1.0
+                            trade_lots = round(base_lots * min(u_scale, conf_scale), 2)
 
                     if approved:
                         in_position = True

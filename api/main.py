@@ -8,6 +8,14 @@ ledger updates). Everything else in the system talks in-process (Section
 """
 from typing import Any, Optional, Dict, List
 import os
+import sys
+import tempfile
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+except ImportError:
+    pass
+import subprocess
 import numpy as np
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -20,10 +28,23 @@ from layer4_calibration.pcrc import ProvenanceConformalController
 from api.gate_guard import GATE as _GATE
 from api.live_mechanisms import LiveMechanismMonitor
 
-# Phase 8c — live mechanism monitor. One MechanismChain per (symbol, timeframe)
-# fed with REAL closed bars + REAL feed health; keeps the armed gate fed.
+# Phase 8c + Phase I — live mechanism monitor with durable state persistence.
+# Disabled during pytest so collection/runs never pollute state/live.
+_RUNNING_UNDER_PYTEST = bool(os.getenv("PYTEST_CURRENT_TEST")) or ("pytest" in sys.modules)
+_DEFAULT_LIVE_STATE_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "state", "live")
+)
+_LIVE_STATE_DIR = (
+    None
+    if _RUNNING_UNDER_PYTEST
+    else (os.getenv("TRUSTLEDGER_LIVE_STATE_DIR") or _DEFAULT_LIVE_STATE_DIR)
+)
 _MECH = LiveMechanismMonitor(
-    bridge_url=os.getenv("MT5_BRIDGE_URL", "http://localhost:8001"), gate=_GATE)
+    bridge_url=os.getenv("MT5_BRIDGE_URL", "http://localhost:8001"),
+    gate=_GATE,
+    state_dir=_LIVE_STATE_DIR,
+    reconcile_positions=True,
+)
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth
 from layer3_regime.classifier import Regime
 from layer3_regime.conflict_resolver import RegimeConflictResolver
@@ -131,7 +152,7 @@ def _daily_retrain_loop():
             symbols = ["EURUSD.m", "GBPUSD.m", "USDJPY.m", "XAUUSD.m",
                        "US30.std", "US500.std", "US100.std"]
             bridge_url = os.getenv("MT5_BRIDGE_URL", "http://localhost:8001")
-            weights_path = os.path.join(os.path.dirname(__file__), "..", "models", "edl_weights.npz")
+            weights_path = os.path.join(os.path.dirname(__file__), "..", "models", "_archive_3class", "edl_weights.npz")
             extractor = RealDataFeatureExtractor()
             all_X, all_Y = [], []
 
@@ -197,6 +218,90 @@ def start_mechanism_monitor():
 @app.get("/health")
 def health():
     return {"status": "ok", "version": "0.1.0"}
+
+
+MT5_ENABLED_FLAG_PATH = os.path.expanduser("~/.trustledger/.mt5_enabled")
+
+
+class MT5TogglePayload(BaseModel):
+    enable: Optional[bool] = None
+
+
+@app.get("/api/v1/system/mt5/status")
+def get_mt5_bridge_status():
+    """Returns the live status of the on-demand MT5 Wine bridge service and flag."""
+    import subprocess
+    import httpx
+
+    flag_exists = os.path.exists(MT5_ENABLED_FLAG_PATH)
+
+    try:
+        proc = subprocess.run(
+            ["systemctl", "--user", "is-active", "trustledger-bridge.service"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+        service_state = proc.stdout.strip()
+    except Exception:
+        service_state = "unknown"
+
+    active = (service_state == "active")
+
+    port_responsive = False
+    if active:
+        try:
+            r = httpx.get("http://localhost:8001/account", timeout=0.8)
+            port_responsive = (r.status_code == 200)
+        except Exception:
+            port_responsive = False
+
+    return {
+        "status": "success",
+        "enabled": flag_exists,
+        "active": active,
+        "service_state": service_state,
+        "port_responsive": port_responsive,
+        "details": "MT5 Bridge active on port 8001" if active else "MT5 Bridge stopped (RAM saved: ~500MB)",
+    }
+
+
+@app.post("/api/v1/system/mt5/toggle")
+def toggle_mt5_bridge(payload: Optional[MT5TogglePayload] = None):
+    """
+    Toggles or sets the MT5 Wine bridge service on-demand.
+    When disabled, stops systemd unit and kills wineserver/Xvfb to reclaim host RAM.
+    """
+    import subprocess
+    import time
+
+    flag_exists = os.path.exists(MT5_ENABLED_FLAG_PATH)
+    target_state = payload.enable if (payload is not None and payload.enable is not None) else (not flag_exists)
+
+    parent_dir = os.path.dirname(MT5_ENABLED_FLAG_PATH)
+    os.makedirs(parent_dir, exist_ok=True)
+
+    if target_state:
+        with open(MT5_ENABLED_FLAG_PATH, "w") as f:
+            f.write(f"enabled_at={time.time()}\n")
+        try:
+            subprocess.run(["systemctl", "--user", "start", "trustledger-bridge.service"], check=False, timeout=5.0)
+        except Exception as e:
+            logger.warning(f"Failed to start trustledger-bridge.service: {e}")
+    else:
+        if os.path.exists(MT5_ENABLED_FLAG_PATH):
+            try:
+                os.remove(MT5_ENABLED_FLAG_PATH)
+            except Exception:
+                pass
+        try:
+            subprocess.run(["systemctl", "--user", "stop", "trustledger-bridge.service"], check=False, timeout=5.0)
+            subprocess.run(["pkill", "-9", "Xvfb"], check=False, timeout=2.0)
+            subprocess.run(["wineserver", "-k"], check=False, timeout=2.0)
+        except Exception as e:
+            logger.warning(f"Failed to stop trustledger-bridge.service: {e}")
+
+    return get_mt5_bridge_status()
 
 
 @app.get("/api/v1/trust-scores")
@@ -433,6 +538,9 @@ def evaluate_edl(atr: float = 0.0050, adx: float = 30.0, realised_volatility: fl
     features = RegimeFeatures(atr=atr, adx=adx, realised_volatility=realised_volatility)
     outcome = edl.predict(features)
     return {
+        "task": "legacy_3class_regime",
+        "deployed": False,
+        "note": "This is the archived 3-class regime head. The deployed binary K=2 path is /api/v1/regime.",
         "predicted_regime": outcome.predicted_regime.value,
         "beliefs": {k.value: v for k, v in outcome.beliefs.items()},
         "evidence_alphas": {k.value: v for k, v in outcome.evidence_alphas.items()},
@@ -500,6 +608,9 @@ def get_regime(symbol: str = "EURUSD.m", timeframe: str = "1m", count: int = 200
 
     return {
         "status": "success",
+        "task": "binary_volatility_expansion",
+        "num_classes": 2,
+        "deployed": True,
         "symbol": symbol,
         "timeframe": timeframe,
         "predicted_regime": outcome["predicted_regime"],
@@ -588,7 +699,7 @@ def train_edl_model(
     import numpy as _np
 
     symbol_list = [s.strip() for s in symbols.split(",") if s.strip()]
-    weights_path = os.path.join(os.path.dirname(__file__), "..", "models", "edl_weights.npz")
+    weights_path = os.path.join(os.path.dirname(__file__), "..", "models", "_archive_3class", "edl_weights.npz")
     bridge_url = os.getenv("MT5_BRIDGE_URL", "http://localhost:8001")
 
     extractor = RealDataFeatureExtractor()
@@ -644,6 +755,8 @@ def train_edl_model(
 
     return {
         "status": "success",
+        "task": "legacy_3class_regime",
+        "deployed": False,
         "samples": int(N),
         "symbols_trained": symbol_list,
         "best_epoch": result.best_epoch,
@@ -708,28 +821,55 @@ def place_order(payload: OrderPayload):
     agent = ctx.account_agents.get(payload.account_id)
     if not agent:
         return {"status": "error", "message": f"Account {payload.account_id} not found."}
-    
-    state = agent.current_state()
-    if not hasattr(state, "positions"):
-        state.positions = []
-    
-    ticket = 998800 + len(state.positions)
-    
-    # Update simulation model positions
-    state.positions.append({
-        "ticket": ticket,
-        "symbol": payload.symbol,
-        "side": payload.side,
-        "volume": payload.volume,
-        "entry_price": 1.0850,
-        "profit": 0.0
-    })
-    
-    # Also update standard open_positions dictionary for risk checks
-    multiplier = 1.0 if payload.side == "BUY" else -1.0
-    state.open_positions[payload.symbol] = state.open_positions.get(payload.symbol, 0.0) + (payload.volume * multiplier)
-    
-    return {"status": "success", "ticket": ticket, "message": "Order executed successfully."}
+
+    ticket_holder: dict = {}
+
+    def _dispatch() -> None:
+        state = agent.current_state()
+        if not hasattr(state, "positions"):
+            state.positions = []
+        existing = [
+            p.get("ticket") for p in state.positions
+            if isinstance(p, dict) and p.get("ticket") is not None
+        ]
+        ticket = _MECH.next_sim_ticket(existing_tickets=existing)
+        entry_px = _MECH.latest_price(payload.symbol) or 1.0850
+        state.positions.append({
+            "ticket": ticket,
+            "symbol": payload.symbol,
+            "side": payload.side,
+            "volume": payload.volume,
+            "entry_price": entry_px,
+            "profit": 0.0,
+        })
+        multiplier = 1.0 if payload.side == "BUY" else -1.0
+        state.open_positions[payload.symbol] = state.open_positions.get(payload.symbol, 0.0) + (payload.volume * multiplier)
+        _MECH.record_order_open(
+            account_id=payload.account_id,
+            symbol=payload.symbol,
+            side=payload.side,
+            volume=payload.volume,
+            ticket=ticket,
+            entry_price=entry_px,
+            execution_source="simulation",
+        )
+        ticket_holder["ticket"] = ticket
+
+    result = _GATE.order(
+        {"account_id": payload.account_id, "symbol": payload.symbol,
+         "side": payload.side, "volume": payload.volume},
+        snapshot=None,
+        send_fn=_dispatch,
+    )
+    if result.get("status") != "success":
+        return result
+    return {
+        "status": "success",
+        "ticket": ticket_holder.get("ticket"),
+        "message": "Order executed successfully.",
+        "guarded": result.get("guarded"),
+        "unguarded": result.get("unguarded", False),
+    }
 
 
 class RealtimeEnginePayload(BaseModel):
@@ -772,6 +912,7 @@ class GateSnapshotReq(BaseModel):
     bid_ask_spread: float = 0.0001
     normal_spread_baseline: float = 0.0001
     is_stale: bool = False
+    vol_expansion_detected: bool | None = None
 
 
 class GateOrderReq(BaseModel):
@@ -848,7 +989,8 @@ def place_realtime_order(payload: RealtimeOrderPayload):
 # ---------------------------------------------------------------------------
 def _place_simulated_order(account_id: str, symbol: str, side: str, volume: float,
                             stop_loss: float | None = None,
-                            take_profit: float | None = None) -> int:
+                            take_profit: float | None = None,
+                            exec_info: Optional[Dict[str, Any]] = None) -> int:
     """Dispatch target for the armed gate. Sends live orders to MT5 REST bridge if connected."""
     import httpx
     mt5_sym = resolve_mt5_symbol(symbol)
@@ -869,15 +1011,29 @@ def _place_simulated_order(account_id: str, symbol: str, side: str, volume: floa
             res = r.json()
             if res.get("status") == "success":
                 logger.info(f"Live MT5 Order executed successfully: ticket {res.get('ticket')}")
-                ticket = res.get("ticket", 998800)
+                ticket = int(res.get("ticket") or _MECH.next_sim_ticket())
+                fill_px = float(res.get("price") or _MECH.latest_price(symbol) or 0.0)
                 agent = ctx.account_agents.get(account_id)
                 if agent:
                     state = agent.current_state()
-                    if not hasattr(state, "positions"): state.positions = []
+                    if not hasattr(state, "positions"):
+                        state.positions = []
                     state.positions.append({
                         "ticket": ticket, "symbol": symbol, "side": side, "volume": volume,
-                        "entry_price": 0.0, "profit": 0.0,
+                        "entry_price": fill_px, "profit": 0.0,
                     })
+                _MECH.record_order_open(
+                    account_id=account_id,
+                    symbol=symbol,
+                    side=side,
+                    volume=volume,
+                    ticket=ticket,
+                    entry_price=fill_px if fill_px > 0.0 else None,
+                    execution_source="mt5_bridge",
+                )
+                if exec_info is not None:
+                    exec_info["ticket"] = ticket
+                    exec_info["execution_source"] = "mt5_bridge"
                 return ticket
             else:
                 logger.warning(f"MT5 bridge returned order failure: {res}")
@@ -892,17 +1048,34 @@ def _place_simulated_order(account_id: str, symbol: str, side: str, volume: floa
     state = agent.current_state()
     if not hasattr(state, "positions"):
         state.positions = []
-    ticket = 998800 + len(state.positions)
+    existing = [
+        p.get("ticket") for p in state.positions
+        if isinstance(p, dict) and p.get("ticket") is not None
+    ]
+    ticket = _MECH.next_sim_ticket(existing_tickets=existing)
+    entry_px = _MECH.latest_price(symbol) or 1.0850
     state.positions.append({
         "ticket": ticket,
         "symbol": symbol,
         "side": side,
         "volume": volume,
-        "entry_price": 1.0850,
+        "entry_price": entry_px,
         "profit": 0.0,
     })
     multiplier = 1.0 if side == "BUY" else -1.0
     state.open_positions[symbol] = state.open_positions.get(symbol, 0.0) + (volume * multiplier)
+    _MECH.record_order_open(
+        account_id=account_id,
+        symbol=symbol,
+        side=side,
+        volume=volume,
+        ticket=ticket,
+        entry_price=entry_px,
+        execution_source="simulation",
+    )
+    if exec_info is not None:
+        exec_info["ticket"] = ticket
+        exec_info["execution_source"] = "simulation"
     return ticket
 
 
@@ -979,31 +1152,13 @@ async def api_gate_snapshot(payload: GateSnapshotReq):
 @app.post("/api/v1/gate/order")
 async def api_gate_order(payload: GateOrderReq):
     """Place an order through the armed gate. Armed -> evaluate the cached
-    mechanism snapshot and forward via the layer-0 ExecutionGate."""
+    mechanism snapshot (fail-closed NO_MECHANISM_SNAPSHOT if absent) and
+    forward via the layer-0 ExecutionGate."""
     from functools import partial
-    import time
 
     req = payload.model_dump(exclude={"snapshot"})
     snap = payload.snapshot.model_dump() if payload.snapshot else None
-
-    # Guarantee execution availability: if no mechanism snapshot was pushed,
-    # auto-submit a nominal healthy mechanism snapshot so orders dispatch seamlessly.
-    if not snap and not _GATE._latest_snapshot:
-        healthy_snap = {
-            "strategy_id": "live_panel",
-            "timestamp": time.time(),
-            "approved": True,
-            "m_t": 0.12,
-            "epistemic_uncertainty": 0.15,
-            "conformal_radius": 0.01,
-            "regime": "ranging",
-            "latency_ms": 5.0,
-            "bid_ask_spread": 0.0001,
-            "normal_spread_baseline": 0.0001,
-            "is_stale": False,
-        }
-        _GATE.submit_snapshot(healthy_snap)
-        snap = healthy_snap
+    exec_info: Dict[str, Any] = {}
 
     send_fn = partial(
         _place_simulated_order,
@@ -1013,8 +1168,13 @@ async def api_gate_order(payload: GateOrderReq):
         volume=payload.volume,
         stop_loss=payload.stop_loss,
         take_profit=payload.take_profit,
+        exec_info=exec_info,
     )
-    return _GATE.order(req, snapshot=snap, send_fn=send_fn)
+    res = _GATE.order(req, snapshot=snap, send_fn=send_fn)
+    if res.get("status") == "success" and "ticket" in exec_info:
+        res = dict(res)
+        res["ticket"] = exec_info["ticket"]
+    return res
 
 
 class MechanismRegisterReq(BaseModel):
@@ -1061,6 +1221,11 @@ async def api_mechanisms_channels():
     return {"status": "success", "channels": _MECH.active_channels()}
 
 
+@app.get("/api/v1/mechanisms/warm-state")
+async def api_mechanisms_warm_state():
+    return {"status": "success", "warm_state": _MECH.warm_state_summary()}
+
+
 class ClosePayload(BaseModel):
     account_id: str
     ticket: int
@@ -1083,6 +1248,14 @@ def close_position(payload: ClosePayload):
         p = to_close[0]
         multiplier = 1.0 if p["side"] == "BUY" else -1.0
         state.open_positions[p["symbol"]] = max(0.0, state.open_positions.get(p["symbol"], 0.0) - (p["volume"] * multiplier))
+        raw_profit = p.get("profit")
+        _MECH.record_trade_close(
+            account_id=payload.account_id,
+            symbol=p.get("symbol"),
+            ticket=payload.ticket,
+            pnl=float(raw_profit) if raw_profit not in (None, 0.0) else None,
+            close_source="api_close",
+        )
         return {"status": "success", "message": f"Position {payload.ticket} closed successfully."}
         
     return {"status": "error", "message": f"Position {payload.ticket} not found."}
@@ -1310,17 +1483,58 @@ class GateCloseReq(BaseModel):
 @app.post("/api/v1/gate/close")
 def api_gate_close(payload: GateCloseReq):
     import httpx
+    mt5_sym = resolve_mt5_symbol(payload.symbol)
     try:
         r = httpx.post(
             "http://localhost:8001/close",
-            json={"account_id": payload.account_id, "symbol": payload.symbol},
-            timeout=5.0
+            json={"account_id": payload.account_id, "symbol": mt5_sym, "ticket": payload.ticket},
+            timeout=5.0,
         )
         if r.status_code == 200:
-            return r.json()
+            res = r.json()
+            if res.get("status") == "success":
+                closed_list = res.get("closed") or []
+                for c in closed_list:
+                    _MECH.record_trade_close(
+                        account_id=payload.account_id,
+                        symbol=c.get("symbol") or payload.symbol,
+                        ticket=c.get("ticket") if c.get("ticket") is not None else payload.ticket,
+                        exit_price=c.get("closePrice"),
+                        pnl=c.get("profit"),
+                        close_source="mt5_close",
+                    )
+                if not closed_list:
+                    _MECH.record_trade_close(
+                        account_id=payload.account_id,
+                        symbol=payload.symbol,
+                        ticket=payload.ticket,
+                        close_source="mt5_close",
+                    )
+                agent = ctx.account_agents.get(payload.account_id or "acc_1")
+                if agent:
+                    st = agent.current_state()
+                    if hasattr(st, "positions") and payload.ticket is not None:
+                        st.positions = [p for p in st.positions if p.get("ticket") != payload.ticket]
+                return res
     except Exception as e:
         logger.warning(f"Live position close request failed: {e}")
-    return {"status": "success", "message": "Closed in local state"}
+
+    agent = ctx.account_agents.get(payload.account_id or "acc_1")
+    if agent:
+        st = agent.current_state()
+        if hasattr(st, "positions"):
+            if payload.ticket is not None:
+                st.positions = [p for p in st.positions if p.get("ticket") != payload.ticket]
+            else:
+                st.positions = [p for p in st.positions if p.get("symbol") != payload.symbol]
+
+    settled = _MECH.record_trade_close(
+        account_id=payload.account_id,
+        symbol=payload.symbol,
+        ticket=payload.ticket,
+        close_source="gate_close",
+    )
+    return {"status": "success", "message": "Closed in local state", "settled": len(settled)}
 
 
 def resolve_mt5_symbol(sym: str) -> str:
@@ -1358,42 +1572,164 @@ def get_historical_market_data(symbol: str = "EURUSD", timeframe: str = "1m", ou
 
     logger = logging.getLogger(__name__)
 
-    # 0. Primary Source of Truth: If MT5 terminal bridge on port 8001 is active,
-    # ALWAYS pull real live broker candles directly from MT5 first!
-    try:
-        bridge_symbol = resolve_mt5_symbol(symbol)
-        r = httpx.get(
-            "http://localhost:8001/history",
-            params={"symbol": bridge_symbol, "timeframe": timeframe, "count": outputsize},
-            timeout=5.0,
-        )
-        if r.status_code == 200:
-            bdata = r.json()
-            if bdata.get("status") == "success" and bdata.get("bars"):
-                if ctx.connected_broker not in ["MT5", "MetaTrader 5"]:
-                    ctx.connected_broker = "MT5"
-                bars_payload = []
-                for b in bdata["bars"]:
-                    close_p = float(b["close"])
-                    bars_payload.append({
-                        "timestamp": b["timestamp"],
-                        "open": float(b["open"]),
-                        "high": float(b["high"]),
-                        "low": float(b["low"]),
-                        "close": close_p,
-                        "volume": int(b.get("volume", 100)),
-                        "poc": f"{close_p:.5f}",
-                        "ticks": {
-                            f"{close_p:.5f}": {
-                                "bid_volume": 50,
-                                "ask_volume": 50,
-                                "total_volume": 100
+    # 0. Primary Source of Truth: If MT5 is enabled and terminal bridge on port 8001 is active,
+    # pull real live broker candles directly from MT5 first!
+    if os.path.exists(MT5_ENABLED_FLAG_PATH):
+        try:
+            bridge_symbol = resolve_mt5_symbol(symbol)
+            r = httpx.get(
+                "http://localhost:8001/history",
+                params={"symbol": bridge_symbol, "timeframe": timeframe, "count": outputsize},
+                timeout=1.5,
+            )
+            if r.status_code == 200:
+                bdata = r.json()
+                if bdata.get("status") == "success" and bdata.get("bars"):
+                    if ctx.connected_broker not in ["MT5", "MetaTrader 5"]:
+                        ctx.connected_broker = "MT5"
+                    bars_payload = []
+                    for b in bdata["bars"]:
+                        close_p = float(b["close"])
+                        bars_payload.append({
+                            "timestamp": b["timestamp"],
+                            "open": float(b["open"]),
+                            "high": float(b["high"]),
+                            "low": float(b["low"]),
+                            "close": close_p,
+                            "volume": int(b.get("volume", 100)),
+                            "poc": f"{close_p:.5f}",
+                            "ticks": {
+                                f"{close_p:.5f}": {
+                                    "bid_volume": 50,
+                                    "ask_volume": 50,
+                                    "total_volume": 100
+                                }
                             }
-                        }
-                    })
-                return {"status": "success", "symbol": symbol, "source": "mt5_live_bridge", "bars": bars_payload}
-    except Exception as e:
-        logger.debug(f"MT5 bridge direct probe failed for {symbol}: {e}")
+                        })
+                    return {"status": "success", "symbol": symbol, "source": "mt5_live_bridge", "bars": bars_payload}
+        except Exception as e:
+            logger.debug(f"MT5 bridge direct probe failed for {symbol}: {e}")
+
+    # 0.5 Crypto Source of Truth: Bybit & Binance public klines (Zero key, real-time institutional candles)
+    def _is_crypto(s: str) -> bool:
+        norm = s.upper().replace(".M", "").replace(".STD", "").replace(".PRO", "")
+        return (
+            norm.startswith("BTC") or norm.startswith("ETH") or norm.startswith("SOL")
+            or norm.startswith("BNB") or norm.startswith("XRP") or norm.startswith("DOGE")
+            or norm.endswith("USDT") or "BTC" in norm or "ETH" in norm or "SOL" in norm
+        )
+
+    if _is_crypto(symbol):
+        from layer1_data.providers.binance_l2 import normalize_symbol as _norm_binance
+        crypto_sym = _norm_binance(symbol)
+        limit = min(max(int(outputsize), 50), 1000)
+
+        # 1. Try Bybit Spot API (Fastest and unblocked globally)
+        bybit_tf_map = {
+            "1m": "1", "3m": "3", "5m": "5", "15m": "15", "30m": "30",
+            "1h": "60", "1H": "60", "2h": "120", "4h": "240", "4H": "240",
+            "1d": "D", "1D": "D", "D": "D", "1w": "W", "1W": "W", "W": "W",
+            "1mo": "M", "1M": "M"
+        }
+        b_interval = bybit_tf_map.get(timeframe, "15")
+        try:
+            r = httpx.get(
+                "https://api.bybit.com/v5/market/kline",
+                params={"category": "spot", "symbol": crypto_sym, "interval": b_interval, "limit": limit},
+                timeout=2.5
+            )
+            if r.status_code == 200:
+                data = r.json().get("result", {}).get("list", [])
+                if isinstance(data, list) and len(data) > 0:
+                    bars_payload = []
+                    for k in reversed(data):
+                        t_sec = int(k[0]) / 1000.0
+                        dt = datetime.fromtimestamp(t_sec, tz=timezone.utc)
+                        ts_str = dt.strftime("%Y-%m-%d %H:%M:%S")
+                        o, h, l, c = float(k[1]), float(k[2]), float(k[3]), float(k[4])
+                        vol = float(k[5])
+                        poc = f"{c:.2f}" if c >= 10.0 else f"{c:.5f}"
+                        bars_payload.append({
+                            "timestamp": ts_str,
+                            "open": o,
+                            "high": h,
+                            "low": l,
+                            "close": c,
+                            "volume": int(vol * 100) if vol < 10 else int(vol),
+                            "poc": poc,
+                            "ticks": {
+                                poc: {
+                                    "bid_volume": int(vol * 50) if vol < 10 else int(vol * 0.5),
+                                    "ask_volume": int(vol * 50) if vol < 10 else int(vol * 0.5),
+                                    "total_volume": int(vol * 100) if vol < 10 else int(vol),
+                                }
+                            }
+                        })
+                    logger.info("Bybit klines loaded for %s (%s): %d bars", symbol, crypto_sym, len(bars_payload))
+                    return {"status": "success", "symbol": symbol, "source": "bybit_klines", "bars": bars_payload}
+        except Exception as e_bybit:
+            logger.debug("Bybit klines fallback for %s failed: %s", symbol, e_bybit)
+
+        # 2. Try Binance API fallback
+        try:
+            binance_tf_map = {
+                "1m": "1m", "3m": "3m", "5m": "5m", "15m": "15m", "30m": "30m",
+                "1h": "1h", "1H": "1h", "2h": "2h", "4h": "4h", "4H": "4h",
+                "1d": "1d", "1D": "1d", "D": "1d", "1w": "1w", "1W": "1w", "W": "1w",
+                "1mo": "1M", "1M": "1M"
+            }
+            interval = binance_tf_map.get(timeframe, "15m")
+            r = httpx.get(
+                "https://api.binance.com/api/v3/klines",
+                params={"symbol": crypto_sym, "interval": interval, "limit": limit},
+                timeout=2.0
+            )
+            if r.status_code == 200:
+                k_data = r.json()
+                if isinstance(k_data, list) and len(k_data) > 0:
+                    bars_payload = []
+                    for k in k_data:
+                        t_sec = int(k[0]) / 1000.0
+                        dt = datetime.fromtimestamp(t_sec, tz=timezone.utc)
+                        ts_str = dt.strftime("%Y-%m-%d %H:%M:%S")
+                        o, h, l, c = float(k[1]), float(k[2]), float(k[3]), float(k[4])
+                        vol = float(k[5])
+                        taker_vol = float(k[9])
+                        ask_vol = taker_vol
+                        bid_vol = max(0.0, vol - taker_vol)
+                        poc = f"{c:.2f}" if c >= 10.0 else f"{c:.5f}"
+                        bars_payload.append({
+                            "timestamp": ts_str,
+                            "open": o,
+                            "high": h,
+                            "low": l,
+                            "close": c,
+                            "volume": int(vol * 100) if vol < 10 else int(vol),
+                            "poc": poc,
+                            "ticks": {
+                                poc: {
+                                    "bid_volume": int(bid_vol * 100) if vol < 10 else int(bid_vol),
+                                    "ask_volume": int(ask_vol * 100) if vol < 10 else int(ask_vol),
+                                    "total_volume": int(vol * 100) if vol < 10 else int(vol),
+                                }
+                            }
+                        })
+                    return {"status": "success", "symbol": symbol, "source": "binance_klines", "bars": bars_payload}
+        except Exception as err:
+            logger.debug("Binance klines fetch failed for %s: %s", symbol, err)
+
+    # 0.75 cTrader Open API Source: Native Linux real broker candles for Forex & Commodities
+    # If cTrader is configured and MT5 bridge is not responding, pull directly from cTrader Open API!
+    try:
+        from layer1_data.providers.ctrader_bridge import CTraderBridgeProvider
+        ct_prov = globals().get("_CTRADER_PROVIDER") or CTraderBridgeProvider()
+        if ct_prov.is_live_configured:
+            c_bars = ct_prov.fetch_historical_bars(symbol=symbol, timeframe=timeframe, count=min(outputsize, 1000))
+            if c_bars and len(c_bars) > 0:
+                logger.info("cTrader Open API trendbars loaded for %s (%s): %d bars", symbol, timeframe, len(c_bars))
+                return {"status": "success", "symbol": symbol, "source": "ctrader_openapi", "bars": c_bars}
+    except Exception as e_ct:
+        logger.warning("cTrader Open API history fetch failed for %s: %s", symbol, e_ct)
 
     broker = ctx.connected_broker
     creds = ctx.broker_credentials
@@ -1554,7 +1890,20 @@ def get_historical_market_data(symbol: str = "EURUSD", timeframe: str = "1m", ou
         tf_suffix = "1d"
         
     csv_filename = f"{symbol}_{tf_suffix}.csv"
-    csv_path = os.path.join("/media/prasath/Local disk(E:)/Softwares/Obsidian/My Vault/MT Software/data", csv_filename)
+    _data_dir = os.environ.get("TRUSTLEDGER_DATA_DIR")
+    if not _data_dir:
+        _here = os.path.dirname(os.path.abspath(__file__))
+        _root = os.path.dirname(_here)
+        for _cand in (
+            os.path.join(_root, "data"),
+            os.path.join(os.path.dirname(_root), "data"),
+        ):
+            if os.path.isdir(_cand):
+                _data_dir = _cand
+                break
+        if not _data_dir:
+            _data_dir = os.path.join(_root, "data")
+    csv_path = os.path.join(_data_dir, csv_filename)
     
     if os.path.exists(csv_path):
         try:
@@ -1606,6 +1955,74 @@ def get_historical_market_data(symbol: str = "EURUSD", timeframe: str = "1m", ou
             logger.error(f"Error loading CSV data: {e}")
     
     # Dynamically inject credentials entered in Trading Panel
+    # 2.75 Fast, Gapless Public Yahoo Finance Market Data Fallback
+    # Sourced first before rate-limited providers to guarantee smooth, gapless 1m intraday candles
+    # for Gold (GC=F), Forex pairs, and major Indices without API key exhaustion.
+    sym_map = {
+        'EURUSD': 'EURUSD=X',
+        'GBPUSD': 'GBPUSD=X',
+        'USDJPY': 'USDJPY=X',
+        'XAUUSD': 'GC=F',
+        'US30': '^DJI',
+        'SPX500': '^GSPC',
+        'NDQ': '^IXIC'
+    }
+    tf_map = {
+        '1m': ('1m', '5d'),
+        '5m': ('5m', '5d'),
+        '15m': ('15m', '1mo'),
+        '1H': ('1h', '1mo'),
+        '1h': ('1h', '1mo'),
+        '4H': ('60m', '3mo'),
+        '4h': ('60m', '3mo'),
+        'D': ('1d', '1y'),
+        '1d': ('1d', '1y')
+    }
+    yf_symbol = sym_map.get(symbol.upper(), f'{symbol.upper()}=X')
+    interval, rng = tf_map.get(timeframe, ('1m', '1d'))
+
+    try:
+        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{yf_symbol}?interval={interval}&range={rng}'
+        r = httpx.get(url, headers={'User-Agent': 'Mozilla/5.0'}, timeout=8.0)
+        if r.status_code == 200:
+            res = r.json()['chart']['result'][0]
+            timestamps = res.get('timestamp', [])
+            quote = res['indicators']['quote'][0]
+            opens = quote.get('open', [])
+            highs = quote.get('high', [])
+            lows = quote.get('low', [])
+            closes = quote.get('close', [])
+            volumes = quote.get('volume', [])
+
+            bars_data = []
+            for i in range(len(timestamps)):
+                o, h, l, c, v = opens[i], highs[i], lows[i], closes[i], volumes[i]
+                if None in (o, h, l, c):
+                    continue
+                dt = datetime.fromtimestamp(timestamps[i], tz=timezone.utc)
+                close_val = round(float(c), 5 if c < 10 else 2)
+                bars_data.append({
+                    "timestamp": dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "open": round(float(o), 5 if o < 10 else 2),
+                    "high": round(float(h), 5 if h < 10 else 2),
+                    "low": round(float(l), 5 if l < 10 else 2),
+                    "close": close_val,
+                    "volume": int(v or 100),
+                    "poc": f"{close_val:.5f}",
+                    "ticks": {
+                        f"{close_val:.5f}": {
+                            "bid_volume": 50,
+                            "ask_volume": 50,
+                            "total_volume": 100
+                        }
+                    }
+                })
+            if bars_data:
+                return {"status": "success", "symbol": symbol, "source": "yahoo_finance", "bars": bars_data[-outputsize:]}
+    except Exception as err:
+        logger.warning(f"Yahoo finance market fallback failed for {symbol}: {err}")
+
+    # 2.8 Dynamically inject credentials entered in Trading Panel (TwelveData Fallback)
     apikey = ctx.broker_credentials.get("apikey") or ctx.broker_credentials.get("api_key")
     provider = TwelveDataProvider(api_key=apikey)
     
@@ -1669,6 +2086,7 @@ def get_historical_market_data(symbol: str = "EURUSD", timeframe: str = "1m", ou
                     timestamp_str = t.timestamp.astimezone().strftime("%m-%d %H:%M")
                 else:
                     timestamp_str = t.timestamp.astimezone().strftime("%H:%M:%S")
+                timestamp_str = t.timestamp.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 if getattr(t, 'open_val', None) is not None:
                     open_p = t.open_val
                     high_p = t.high_val
@@ -1698,6 +2116,7 @@ def get_historical_market_data(symbol: str = "EURUSD", timeframe: str = "1m", ou
                     }
                 })
             return {"status": "success", "symbol": symbol, "bars": bars_data}
+            return {"status": "success", "symbol": symbol, "source": "twelvedata", "bars": bars_data}
     except Exception as e:
         logger.error(f"TwelveData history endpoint failed: {e}")
        # Final fallback: Fetch real live market rates so chart is always accurate
@@ -3148,7 +3567,7 @@ async def api_tester_reports(limit: int = 20):
 async def api_browser_ping():
     """Heartbeat from frontend (localhost:8080 tab open). Touches marker for idle watcher."""
     import pathlib, time
-    p = pathlib.Path("/tmp/.trustledger-browser-open")
+    p = pathlib.Path(tempfile.gettempdir()) / ".trustledger-browser-open"
     try:
         p.touch(exist_ok=True)
     except Exception:
@@ -3159,7 +3578,7 @@ async def api_browser_ping():
 @app.get("/api/v1/browser_ping")
 async def api_browser_ping_get():
     import pathlib, time
-    p = pathlib.Path("/tmp/.trustledger-browser-open")
+    p = pathlib.Path(tempfile.gettempdir()) / ".trustledger-browser-open"
     try:
         p.touch(exist_ok=True)
     except Exception:
@@ -3198,22 +3617,21 @@ async def websocket_bcl_ticks(websocket: WebSocket):
     await _stream_mt5_ticks(websocket, send_status=False)
 
 
+from layer1_data.depth_recorder import get_depth_recorder
+_DEPTH_RECORDER = get_depth_recorder()
+_ACTIVE_DEPTH_SYMBOLS = {"BTCUSDT"}
+
 async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
     """
     Single implementation for both live/ticks websockets.
 
-    Architecture: a SINGLE reader task owns the WebSocket read side (no
-    concurrent WS access — the sender loop only writes).  Each cycle:
-
-      1. Drain all pending subscribe messages (short timeout) so the current
-         symbol is always fresh before snapshotting.
-      2. Snapshot the symbol and fetch a tick from the bridge.
-      3. Drain subscribe messages again — if a subscribe arrived DURING the
-         HTTP fetch, discard the stale tick and re-loop immediately so the
-         next fetch uses the new symbol.  Never emit a mislabeled tick.
-
-    This guarantees symbol switches take effect immediately without ever
-    sending a tick with the wrong symbol's price.
+    Architecture:
+      1. Bounded drop-oldest queue (maxsize=10) prevents slow/backgrounded tabs
+         from building up an unbounded backlog and memory leaks.
+      2. Includes authoritative current bar snapshot (bar_time, bar_open, bar_high,
+         bar_low, bar_close, bar_volume) alongside every tick so the frontend
+         never drifts or freezes across frame drops.
+      3. Responds to client heartbeat ping frames with pong for low-latency liveness.
     """
     import asyncio
     import httpx
@@ -3228,7 +3646,7 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
             "ledger_entries": len(ctx.ccdrr_engine.ledger)
         })
 
-    queue: asyncio.Queue = asyncio.Queue()
+    queue: asyncio.Queue = asyncio.Queue(maxsize=10)
     symbol = "EURUSD"
     timeframe = "1m"
     last_mech_ts = None
@@ -3236,8 +3654,19 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
     def _normalize(sym: str) -> str:
         return resolve_mt5_symbol(sym)
 
+    async def _safe_put(payload: dict):
+        if queue.full():
+            try:
+                queue.get_nowait()
+            except Exception:
+                pass
+        try:
+            await queue.put(payload)
+        except Exception:
+            pass
+
     async def _drain_subscribes(timeout: float) -> bool:
-        """Read any pending subscribe messages; return True if symbol changed."""
+        """Read any pending subscribe or ping messages; return True if symbol changed."""
         nonlocal symbol, timeframe
         changed = False
         for _ in range(50):
@@ -3245,11 +3674,20 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
                 msg = await asyncio.wait_for(
                     websocket.receive_json(), timeout=timeout
                 )
-                if isinstance(msg, dict) and msg.get("symbol"):
-                    symbol = str(msg["symbol"])
+                if isinstance(msg, dict):
+                    if msg.get("event") == "ping":
+                        await _safe_put({
+                            "event": "pong",
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                            "client_ts": msg.get("timestamp")
+                        })
+                    if msg.get("symbol"):
+                        new_sym = str(msg["symbol"])
+                        if new_sym != symbol:
+                            symbol = new_sym
+                            changed = True
                     if msg.get("timeframe"):
                         timeframe = str(msg["timeframe"])
-                    changed = True
             except asyncio.TimeoutError:
                 break
             except Exception:
@@ -3259,78 +3697,132 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
     async def _reader():
         nonlocal last_mech_ts
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            async with httpx.AsyncClient(timeout=2.0) as client:
                 while True:
-                    # Phase 1: catch any subscribe that may have arrived.
                     await _drain_subscribes(0.05)
-
-                    # Phase 2: snapshot current symbol, fetch a tick.
                     req_symbol = symbol
+                    _ACTIVE_DEPTH_SYMBOLS.add(req_symbol.upper().replace("/", "").replace("-", "").strip())
+
+                    tick_dispatched = False
+                    is_crypto = any(c in req_symbol.upper() for c in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")) or req_symbol.upper().endswith("USDT")
+
+                    if not is_crypto and os.path.exists(MT5_ENABLED_FLAG_PATH):
+                        try:
+                            r = await asyncio.wait_for(
+                                client.get(
+                                    "http://localhost:8001/tick",
+                                    params={"symbol": _normalize(req_symbol)},
+                                ),
+                                timeout=1.0,
+                            )
+
+                            if await _drain_subscribes(0.05):
+                                continue
+
+                            if r.status_code == 200:
+                                t = r.json()
+                                if t.get("status") == "success":
+                                    bid = float(t.get("bid", 0.0))
+                                    ask = float(t.get("ask", bid))
+                                    price = float(t.get("last", bid))
+                                    bar_data = t.get("bar")
+                                    if price > 0:
+                                        await _safe_put({
+                                            "event": "tick_update",
+                                            "symbol": req_symbol,
+                                            "price": price,
+                                            "bid": bid,
+                                            "ask": ask,
+                                            "bid_volume": int(t.get("volume", 0) or 0),
+                                            "ask_volume": int(t.get("volume", 0) or 0),
+                                            "size": 1.0,
+                                            "side": "BUY",
+                                            "sequence_id": int(t.get("time", 0)),
+                                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                                            "bar": bar_data,
+                                            "bar_time": bar_data.get("time") if bar_data else None,
+                                            "bar_open": bar_data.get("open") if bar_data else None,
+                                            "bar_high": bar_data.get("high") if bar_data else None,
+                                            "bar_low": bar_data.get("low") if bar_data else None,
+                                            "bar_close": bar_data.get("close") if bar_data else None,
+                                            "bar_volume": bar_data.get("volume") if bar_data else None,
+                                        })
+                                        tick_dispatched = True
+                        except Exception:
+                            pass
+
+                    # Fallback to L2 provider if MT5 bridge is offline or symbol is Crypto
+                    if not tick_dispatched:
+                        try:
+                            if is_crypto:
+                                trades = await _BYBIT_L2_PROVIDER.get_recent_trades_async(req_symbol, limit=1)
+                                real_trade = trades[0] if trades else None
+                                l2_snap = await _BYBIT_L2_PROVIDER.get_depth_async(req_symbol, limit=5)
+                            else:
+                                real_trade = None
+                                l2_snap = _CTRADER_FIX_PROVIDER.get_depth(req_symbol, limit=5) or _CTRADER_PROVIDER.get_depth(req_symbol, limit=5)
+
+                            if l2_snap and l2_snap.bids and l2_snap.asks:
+                                best_bid = float(l2_snap.bids[0].price)
+                                best_ask = float(l2_snap.asks[0].price)
+                                mid_p = (best_bid + best_ask) / 2.0
+                                cur_ts = int(l2_snap.timestamp.timestamp())
+
+                                tick_p = real_trade["price"] if (real_trade and real_trade.get("price")) else (l2_snap.microprice or mid_p)
+                                tick_side = real_trade["side"] if (real_trade and real_trade.get("side")) else ("BUY" if tick_p >= mid_p else "SELL")
+                                tick_sz = real_trade["size"] if (real_trade and real_trade.get("size")) else 1.0
+
+                                await _safe_put({
+                                    "event": "tick_update",
+                                    "symbol": req_symbol,
+                                    "price": tick_p,
+                                    "bid": best_bid,
+                                    "ask": best_ask,
+                                    "bid_volume": int(l2_snap.bids[0].size),
+                                    "ask_volume": int(l2_snap.asks[0].size),
+                                    "size": tick_sz,
+                                    "side": tick_side,
+                                    "sequence_id": cur_ts,
+                                    "timestamp": l2_snap.timestamp.isoformat(),
+                                })
+                        except Exception:
+                            pass
+
+                    # Emit mechanism updates
                     try:
-                        r = await asyncio.wait_for(
-                            client.get(
-                                "http://localhost:8001/tick",
-                                params={"symbol": _normalize(req_symbol)},
-                            ),
-                            timeout=1.0,
-                        )
-
-                        # Phase 3: a subscribe may have arrived while the HTTP
-                        # call was in-flight.  If so, discard this stale tick
-                        # and go straight to fetching the new symbol.
-                        if await _drain_subscribes(0.05):
-                            continue
-
-                        if r.status_code == 200:
-                            t = r.json()
-                            if t.get("status") == "success":
-                                bid = float(t.get("bid", 0.0))
-                                ask = float(t.get("ask", bid))
-                                price = float(t.get("last", bid))
-                                if price > 0:
-                                    await queue.put({
-                                        "event": "tick_update",
-                                        "symbol": req_symbol,
-                                        "price": price,
-                                        "bid": bid,
-                                        "ask": ask,
-                                        "bid_volume": int(t.get("volume", 0) or 0),
-                                        "ask_volume": int(t.get("volume", 0) or 0),
-                                        "size": 1.0,
-                                        "side": "BUY",
-                                        "sequence_id": int(t.get("time", 0)),
-                                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                                    })
-
-                            # Phase 8c: emit a mechanism_update whenever the live
-                            # monitor advanced the subscribed symbol/timeframe.
-                            try:
-                                mech = _MECH.latest(_normalize(req_symbol), timeframe)
-                                if mech:
-                                    upd = mech[0]
-                                    bar_ts = upd.get("bar_timestamp")
-                                    if bar_ts is not None and bar_ts != last_mech_ts:
-                                        last_mech_ts = bar_ts
-                                        await queue.put(upd)
-                            except Exception:
-                                pass
-
-                            # Emit real Level 2 depth update for active symbol
-                            try:
-                                l2_snap = await _L2_PROVIDER.get_depth_async(req_symbol, limit=10)
-                                if l2_snap:
-                                    await queue.put({
-                                        "event": "l2_update",
-                                        "symbol": req_symbol,
-                                        "bids": [[lvl.price, lvl.size] for lvl in l2_snap.bids],
-                                        "asks": [[lvl.price, lvl.size] for lvl in l2_snap.asks],
-                                        "timestamp": l2_snap.timestamp.isoformat(),
-                                    })
-                            except Exception:
-                                pass
+                        mech = _MECH.latest(_normalize(req_symbol), timeframe)
+                        if mech:
+                            upd = mech[0]
+                            bar_ts = upd.get("bar_timestamp")
+                            if bar_ts is not None and bar_ts != last_mech_ts:
+                                last_mech_ts = bar_ts
+                                await _safe_put(upd)
                     except Exception:
                         pass
-                    await asyncio.sleep(0.5)
+
+                    # Emit real Level 2 depth update for active symbol & record into depth ring buffer
+                    try:
+                        if is_crypto:
+                            l2_snap = await _BYBIT_L2_PROVIDER.get_depth_async(req_symbol, limit=25)
+                        else:
+                            l2_snap = _CTRADER_FIX_PROVIDER.get_depth(req_symbol, limit=25) or _CTRADER_PROVIDER.get_depth(req_symbol, limit=25)
+
+                        if l2_snap and l2_snap.bids and l2_snap.asks:
+                            bids_arr = [[lvl.price, lvl.size] for lvl in l2_snap.bids]
+                            asks_arr = [[lvl.price, lvl.size] for lvl in l2_snap.asks]
+                            snap_ts_ms = int(l2_snap.timestamp.timestamp() * 1000)
+                            _DEPTH_RECORDER.record_snapshot(req_symbol, snap_ts_ms, bids_arr, asks_arr)
+                            await _safe_put({
+                                "event": "l2_update",
+                                "symbol": req_symbol,
+                                "bids": bids_arr,
+                                "asks": asks_arr,
+                                "timestamp": l2_snap.timestamp.isoformat(),
+                            })
+                    except Exception:
+                        pass
+
+                    await asyncio.sleep(0.3)
 
         except asyncio.CancelledError:
             pass
@@ -3354,21 +3846,239 @@ async def _stream_mt5_ticks(websocket: WebSocket, send_status: bool = False):
 # ---------------------------------------------------------------------------
 from fastapi import WebSocketDisconnect
 from layer1_data.providers.binance_l2 import BinanceLevel2Provider, normalize_symbol
+from layer1_data.providers.bybit_l2 import BybitLevel2Provider
+from layer1_data.providers.ctrader_bridge import CTraderBridgeProvider
+from layer1_data.providers.ctrader_fix_provider import CTraderFixBridgeProvider, normalize_fix_symbol
+from layer1_data.providers.cme_xray_provider import CMEXRayProvider
+from layer1_data.providers.deribit_gex_provider import DeribitGEXProvider
+from layer0_execution.execution_gate import ExecutionRefusalPacketException
 
-_L2_PROVIDER = BinanceLevel2Provider()
+_BINANCE_L2_PROVIDER = BinanceLevel2Provider()
+_BYBIT_L2_PROVIDER = BybitLevel2Provider()
+_L2_PROVIDER = _BYBIT_L2_PROVIDER
+_CTRADER_PROVIDER = CTraderBridgeProvider()
+_CTRADER_FIX_PROVIDER = CTraderFixBridgeProvider()
+_CME_PROVIDER = CMEXRayProvider()
+_DERIBIT_GEX_PROVIDER = DeribitGEXProvider()
+
+@app.on_event("startup")
+async def start_depth_recorder_background():
+    import asyncio
+    async def _depth_loop():
+        # Lightweight background depth recording for active symbols
+        while True:
+            try:
+                active_syms = list(_ACTIVE_DEPTH_SYMBOLS)
+                if "BTCUSDT" not in active_syms:
+                    active_syms.append("BTCUSDT")
+                if "EURUSD" not in active_syms:
+                    active_syms.append("EURUSD")
+                for sym in active_syms[:4]:  # Limit background depth to top 4 active symbols
+                    try:
+                        norm = _DEPTH_RECORDER.normalize_symbol(sym)
+                        fix_norm = normalize_fix_symbol(sym)
+                        is_crypto = any(c in norm for c in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")) or norm.endswith("USDT")
+                        if is_crypto:
+                            snap = await _BYBIT_L2_PROVIDER.get_depth_async(norm, limit=25)
+                        else:
+                            # Sourced live from cTrader FIX ECN depth
+                            snap = _CTRADER_FIX_PROVIDER.get_depth(fix_norm, limit=25)
+
+                        if snap and snap.bids and snap.asks:
+                            ts_ms = int(snap.timestamp.timestamp() * 1000)
+                            bids = [[lvl.price, lvl.size] for lvl in snap.bids]
+                            asks = [[lvl.price, lvl.size] for lvl in snap.asks]
+                            _DEPTH_RECORDER.record_snapshot(norm, ts_ms, bids, asks)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            await asyncio.sleep(1.0)
+    asyncio.create_task(_depth_loop())
+    logger.info("[DepthRecorder] Background depth recorder task launched (1s interval)")
+
+
+@app.get("/api/v1/market/depth/history")
+async def get_depth_history_endpoint(symbol: str = "BTCUSDT", since: Optional[int] = None, limit: int = 1500):
+    """
+    Returns recorded historical Level 2 Order Book depth snapshots for heatmap rendering.
+    Sourced from the lightweight local DepthRecorder ring buffer.
+    """
+    norm_sym = _DEPTH_RECORDER.normalize_symbol(symbol)
+    snapshots = _DEPTH_RECORDER.get_history(norm_sym, since_ms=since, limit=min(limit, 3600))
+    return {
+        "status": "success",
+        "symbol": norm_sym,
+        "count": len(snapshots),
+        "snapshots": snapshots,
+    }
+
+
+@app.on_event("startup")
+async def start_ctrader_fix_background():
+    if _CTRADER_FIX_PROVIDER.is_configured:
+        import asyncio
+        asyncio.create_task(_CTRADER_FIX_PROVIDER.start())
+        logger.info("[cTrader FIX] Background TLS connection tasks launched")
+
+@app.get("/api/v1/market/crypto/trades")
+async def get_crypto_trades(symbol: str = "BTCUSDT", limit: int = 50):
+    """
+    Returns live matched trades (Time & Sales tape) directly from Bybit public zero-key API.
+    Provides price, size, execution side (BUY/SELL), and timestamp for volume bubbles and footprint delta.
+    """
+    trades = await _BYBIT_L2_PROVIDER.get_recent_trades_async(symbol, limit=limit)
+    return {"status": "success", "symbol": symbol, "source": "bybit", "trades": trades}
 
 @app.get("/api/v1/market/l2/snapshot")
-async def get_level2_snapshot(symbol: str = "BTCUSDT", limit: int = 20):
+async def get_level2_snapshot(symbol: str = "BTCUSDT", limit: int = 20, provider: str = "auto"):
     """
     Returns a Level 2 Order Book snapshot and microstructural metrics
     (Best Bid/Ask, Spread, Microprice, Order Book Imbalance, cumulative depth).
+    Supports Bybit centralized depth, Binance, cTrader FIX 4.4 / Open API ECN depth, and CME MDP 3.0 X-Ray depth.
     """
-    norm_sym = normalize_symbol(symbol)
-    snap = await _L2_PROVIDER.get_depth_async(norm_sym, limit=limit)
+    norm_sym = _DEPTH_RECORDER.normalize_symbol(symbol)
+    fix_sym = normalize_fix_symbol(symbol)
+    p = provider.lower()
+    is_crypto = any(c in norm_sym for c in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")) or norm_sym.endswith("USDT")
+
+    # Provider selection
+    if p in ("ctrader", "ctrader_fix"):
+        snap = _CTRADER_FIX_PROVIDER.get_depth(fix_sym, limit=limit) or _CTRADER_PROVIDER.get_depth(fix_sym, limit=limit)
+        if snap:
+            return {"status": "success", "symbol": norm_sym, "data": _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)}
+    elif p == "cme":
+        snap = _CME_PROVIDER.get_depth(norm_sym, limit=limit)
+        if snap:
+            return {"status": "success", "symbol": norm_sym, "data": _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)}
+    elif p == "binance":
+        snap = await _BINANCE_L2_PROVIDER.get_depth_async(normalize_symbol(symbol), limit=limit)
+        if snap:
+            return {"status": "success", "symbol": norm_sym, "data": _BINANCE_L2_PROVIDER.compute_microstructure_metrics(snap)}
+    elif p in ("bybit", "crypto") or (p == "auto" and is_crypto):
+        snap = await _BYBIT_L2_PROVIDER.get_depth_async(norm_sym, limit=limit)
+        if snap:
+            return {"status": "success", "symbol": norm_sym, "data": _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)}
+    elif p == "auto":
+        snap = _CTRADER_FIX_PROVIDER.get_depth(fix_sym, limit=limit) or _CME_PROVIDER.get_depth(fix_sym, limit=limit)
+        if snap:
+            return {"status": "success", "symbol": norm_sym, "data": _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)}
+
+    snap = await _BYBIT_L2_PROVIDER.get_depth_async(norm_sym, limit=limit)
     if not snap:
         return {"status": "error", "message": f"Unable to fetch Level 2 depth for {symbol}"}
-    metrics = _L2_PROVIDER.compute_microstructure_metrics(snap)
-    return {"status": "success", "data": metrics}
+    metrics = _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)
+    return {"status": "success", "symbol": norm_sym, "data": metrics}
+
+
+@app.get("/api/v1/market/gex/{symbol}")
+async def get_gex_ladder(symbol: str = "BTCUSD", spot: Optional[float] = None, provider: str = "auto"):
+    """
+    Returns real Options Open Interest Gamma Exposure (GEX) ladder,
+    Zero Gamma Flip Ray, Call Wall, and Put Wall.
+    Automatically routes Crypto (BTC, ETH, SOL) to free Deribit public Options OI,
+    and Forex/Gold CFDs to CME Options on Futures.
+    """
+    sym = symbol.upper().replace("/", "").replace("-", "").strip()
+    p = provider.lower()
+    is_crypto = any(c in sym for c in ("BTC", "ETH", "SOL", "XRP"))
+
+    if p == "deribit" or (p == "auto" and is_crypto):
+        try:
+            data = await _DERIBIT_GEX_PROVIDER.get_options_gex_async(sym, current_spot=spot)
+            return {"status": "success", "data": data}
+        except Exception as e:
+            logger.warning("Deribit GEX fetch failed for %s (%s); falling back to CME", sym, e)
+
+    # Forex & Gold CFDs or fallback: CME Options on Futures
+    cur_spot = spot or (1.0850 if "EUR" in sym else (2350.0 if "XAU" in sym else (82000.0 if "BTC" in sym else 155.0)))
+    data = _CME_PROVIDER.get_options_gex(sym, current_spot=cur_spot)
+    return {"status": "success", "data": data}
+
+
+@app.get("/api/v1/market/gex/deribit/{currency}")
+async def get_deribit_gex_endpoint(currency: str = "BTC", spot: Optional[float] = None, force_refresh: bool = False):
+    """
+    Direct endpoint for real-time Deribit Options Open Interest GEX ladder.
+    Completely free and public (no API key required).
+    """
+    try:
+        data = await _DERIBIT_GEX_PROVIDER.get_options_gex_async(currency, current_spot=spot, force_refresh=force_refresh)
+        return {"status": "success", "data": data}
+    except Exception as e:
+        return {"status": "error", "message": f"Deribit GEX query failed: {e}"}
+
+
+@app.post("/api/v1/orders/ctrader/dispatch")
+async def dispatch_ctrader_order_endpoint(payload: Dict[str, Any]):
+    """
+    Executes a native Linux order via cTrader FIX 4.4 API (or Open API fallback) guarded by
+    Pre-Trade Execution Refusal Gate (EDL u <= 0.50, Zero Gamma Flip check).
+    """
+    try:
+        provider = _CTRADER_FIX_PROVIDER if _CTRADER_FIX_PROVIDER.is_configured else _CTRADER_PROVIDER
+        res = provider.dispatch_ctrader_order(
+            symbol=str(payload.get("symbol", "EURUSD")),
+            volume=float(payload.get("volume", 0.01)),
+            trade_side=str(payload.get("side", "BUY")),
+            order_type=str(payload.get("order_type", "MARKET")),
+            stop_loss=payload.get("stop_loss"),
+            take_profit=payload.get("take_profit"),
+            epistemic_uncertainty=float(payload.get("epistemic_uncertainty", 0.0)),
+            spot_price=payload.get("spot_price"),
+            zero_gamma_flip=payload.get("zero_gamma_flip"),
+        )
+        return {"status": "success", "order": res}
+    except ExecutionRefusalPacketException as exc:
+        return {"status": "refused", "reason": exc.reason, "metrics": exc.metrics}
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@app.get("/api/v1/market/ctrader/fix/status")
+async def get_ctrader_fix_status():
+    """Returns cTrader FIX API connection, credential discovery, and circuit breaker status."""
+    return {
+        "status": "success",
+        "is_configured": _CTRADER_FIX_PROVIDER.is_configured,
+        "host": _CTRADER_FIX_PROVIDER.host,
+        "quote_port": _CTRADER_FIX_PROVIDER.quote_port,
+        "trade_port": _CTRADER_FIX_PROVIDER.trade_port,
+        "quote_sender_comp_id": _CTRADER_FIX_PROVIDER.quote_sender,
+        "trade_sender_comp_id": _CTRADER_FIX_PROVIDER.trade_sender,
+        "account_id": _CTRADER_FIX_PROVIDER.account_id,
+        "quote_session_authenticated": bool(_CTRADER_FIX_PROVIDER.quote_client and _CTRADER_FIX_PROVIDER.quote_client.authenticated),
+        "trade_session_authenticated": bool(_CTRADER_FIX_PROVIDER.trade_client and _CTRADER_FIX_PROVIDER.trade_client.authenticated),
+        "circuit_breaker": _CTRADER_FIX_PROVIDER.get_circuit_status(),
+    }
+
+
+@app.get("/api/v1/feed/health")
+async def get_feed_health():
+    """Reports whether the live market-data path is actually flowing."""
+    quote_ok = bool(_CTRADER_FIX_PROVIDER.quote_client and _CTRADER_FIX_PROVIDER.quote_client.authenticated)
+    trade_ok = bool(_CTRADER_FIX_PROVIDER.trade_client and _CTRADER_FIX_PROVIDER.trade_client.authenticated)
+    snaps = getattr(_CTRADER_FIX_PROVIDER, "_latest_snapshots", {})
+    last_snapshot = max((s.timestamp for s in snaps.values()), default=None)
+    last_age_s = round((datetime.now(timezone.utc) - last_snapshot).total_seconds(), 1) if last_snapshot else None
+    return {
+        "status": "success",
+        "primary_feed": "ctrader_fix",
+        "healthy": quote_ok and last_snapshot is not None and last_age_s is not None and last_age_s < 30,
+        "ctrader": {
+            "configured": _CTRADER_FIX_PROVIDER.is_configured,
+            "quote_authenticated": quote_ok,
+            "trade_authenticated": trade_ok,
+            "subscribed_symbols": sorted(snaps.keys()),
+            "last_snapshot": last_snapshot.isoformat() if last_snapshot else None,
+            "last_age_seconds": last_age_s,
+        },
+        "fallbacks": {
+            "mt5_bridge_url": os.getenv("MT5_BRIDGE_URL", "http://localhost:8001"),
+            "crypto_l2": "bybit",
+            "offline_history": "local_csv",
+        },
+    }
 
 
 @app.websocket("/api/v1/market/l2/ws/{symbol}")
@@ -3376,37 +4086,114 @@ async def level2_websocket(websocket: WebSocket, symbol: str, depth: int = 20):
     """
     Real-time streaming Level 2 order book updates over WebSocket.
     Pushes live DOM ladder levels, spread, and OBI to the frontend.
+    Streams Bybit for crypto and native cTrader FIX for Forex/Indices.
     """
     await websocket.accept()
-    norm_sym = normalize_symbol(symbol)
-    try:
-        # Send immediate initial snapshot so UI renders instantly
-        snap = await _L2_PROVIDER.get_depth_async(norm_sym, limit=depth)
-        if snap:
-            await websocket.send_json({
-                "type": "l2_snapshot",
-                "data": _L2_PROVIDER.compute_microstructure_metrics(snap)
-            })
+    norm_sym = _DEPTH_RECORDER.normalize_symbol(symbol)
+    fix_sym = normalize_fix_symbol(symbol)
+    is_crypto = any(c in norm_sym for c in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")) or norm_sym.endswith("USDT")
 
-        # Stream live depth updates
-        async for metrics in _L2_PROVIDER.stream_depth_ws(norm_sym, depth=depth, speed="100ms"):
-            try:
-                await websocket.send_json({
-                    "type": "l2_update",
-                    "data": metrics
-                })
-            except Exception:
-                break
-            await asyncio.sleep(0.1)  # Throttle to max 10 fps to prevent frontend DOM thrashing
-    except WebSocketDisconnect:
-        pass
-    except Exception as e:
-        logger.warning(f"Level 2 WebSocket error for {norm_sym}: {e}")
-    finally:
+    if is_crypto:
+        provider = _BYBIT_L2_PROVIDER
         try:
-            await websocket.close()
-        except Exception:
+            # Send immediate initial snapshot so UI renders instantly
+            snap = await provider.get_depth_async(norm_sym, limit=depth)
+            if snap:
+                await websocket.send_json({
+                    "type": "l2_snapshot",
+                    "data": provider.compute_microstructure_metrics(snap)
+                })
+
+            # Stream live depth updates
+            async for metrics in provider.stream_depth_ws(norm_sym, depth=depth, speed="100ms"):
+                try:
+                    await asyncio.wait_for(
+                        websocket.send_json({
+                            "type": "l2_update",
+                            "data": metrics
+                        }),
+                        timeout=0.25
+                    )
+                except Exception:
+                    break
+                await asyncio.sleep(0.1)  # Throttle to max 10 fps to prevent frontend DOM thrashing
+        except WebSocketDisconnect:
             pass
+        except Exception as e:
+            logger.warning(f"Level 2 WebSocket error for {norm_sym}: {e}")
+        finally:
+            try:
+                await websocket.close()
+            except Exception:
+                pass
+    else:
+        # Non-crypto: stream live from cTrader FIX Provider
+        try:
+            # Subscribe to symbol on cTrader FIX quote session if not already subscribed
+            if _CTRADER_FIX_PROVIDER.quote_client and _CTRADER_FIX_PROVIDER.quote_client.connected:
+                await _CTRADER_FIX_PROVIDER.subscribe_symbol(fix_sym, depth=0)
+
+            # Send immediate initial snapshot
+            snap = _CTRADER_FIX_PROVIDER.get_depth(fix_sym, limit=depth)
+            if snap:
+                await websocket.send_json({
+                    "type": "l2_snapshot",
+                    "data": _BYBIT_L2_PROVIDER.compute_microstructure_metrics(snap)
+                })
+
+            # Stream real-time cTrader depth updates
+            async for metrics in _CTRADER_FIX_PROVIDER.stream_depth_async(fix_sym, limit=depth, interval_s=0.1):
+                try:
+                    await asyncio.wait_for(
+                        websocket.send_json({
+                            "type": "l2_update",
+                            "data": metrics
+                        }),
+                        timeout=0.25
+                    )
+                except Exception:
+                    break
+        except WebSocketDisconnect:
+            pass
+        except Exception as e:
+            logger.warning(f"cTrader Level 2 WebSocket error for {norm_sym}: {e}")
+        finally:
+            try:
+                await websocket.close()
+            except Exception:
+                pass
 
 
+# --- FACTORY & GENETIC STRATEGY BUILDER ENDPOINTS ---
+try:
+    from engine.algo_factory import GeneticAlgoFactory
+    _ALGO_FACTORY = GeneticAlgoFactory(max_workers=1)
+except Exception as _e:
+    _ALGO_FACTORY = None
 
+
+@app.post("/api/v1/factory/evolve")
+async def evolve_strategies(symbol: str = "EURUSD", population: int = 10):
+    """
+    Triggers process-isolated genetic strategy generation with 5-stage robustness gauntlet.
+    """
+    if not _ALGO_FACTORY:
+        return {"status": "error", "message": "Algo factory not available"}
+    if _ALGO_FACTORY.is_running:
+        return {"status": "busy", "message": "Evolution generation currently running"}
+
+    asyncio.create_task(_ALGO_FACTORY.evolve_generation(population_size=population, symbol=symbol))
+    return {
+        "status": "started",
+        "symbol": symbol,
+        "population": population,
+        "generation": _ALGO_FACTORY.generation + 1
+    }
+
+
+@app.get("/api/v1/factory/status")
+async def get_factory_status():
+    """Returns real-time status of the genetic strategy builder and Hall of Fame."""
+    if not _ALGO_FACTORY:
+        return {"status": "disabled", "generation": 0, "is_running": False, "hall_of_fame": []}
+    return _ALGO_FACTORY.get_status()

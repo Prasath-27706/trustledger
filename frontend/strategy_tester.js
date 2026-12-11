@@ -335,8 +335,8 @@
         <div class="st-kpi"><span>Sortino</span><strong>${fmt(r.sortino,2)}</strong></div>
         <div class="st-kpi"><span>Calmar</span><strong>${fmt(r.calmar,2)}</strong></div>
         <div class="st-kpi"><span>PBO (Overfit)</span><strong>${fmt(r.pbo,3)}</strong></div>
-        <div class="st-kpi good"><span>Suppressed Toxic</span><strong>${r.toxic_fakeouts_suppressed}</strong></div>
-        <div class="st-kpi good"><span>Commission Saved</span><strong>$${fmt(r.commission_saved)}</strong></div>
+        <div class="st-kpi"><span>Gate Vetoes</span><strong>${r.toxic_fakeouts_suppressed}</strong></div>
+        <div class="st-kpi"><span>Commission Saved</span><strong>$${fmt(r.commission_saved)}</strong></div>
       `;
     },
 

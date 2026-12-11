@@ -1,12 +1,13 @@
 """
-Layer 0 — eBPF Execution Refusal Gate & Kernel Line-Rate Controller.
-Bridges user-space Guardian & EDL telemetry to in-kernel packet filtering.
+Layer 0 — Execution Refusal Gate Policy Emulator (eBPF-Compatible Interface).
 
-Capabilities:
-- Sub-microsecond (< 1 us / < 1000 ns) line-rate packet drops.
-- Synchronizes epistemic uncertainty u, feed latency, and emergency killswitch to BPF map.
-- Dual-runtime support: native Linux BPF loader when privileged, and zero-dependency
-  high-performance C-equivalent fastpath emulator for unprivileged/sandboxed execution.
+Evaluates outbound packet policy structs (`kill_switch`, `is_stale`,
+`latency_ms`, `epistemic_u_scaled`, `vol_expansion_flag`) in a zero-dependency
+Python user-space fastpath emulator returning `XDP_PASS` / `XDP_DROP` labels.
+
+Note: No native kernel XDP/TC program is compiled or attached by this module
+(`ebpf/order_filter.bpf.c` is an unattached C policy helper sketch), and live
+API order routes execute through user-space `GateGuard` -> `ExecutionGate`.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from typing import Dict, Any, Optional, Tuple
 @dataclass
 class RiskGatePolicy:
     kill_switch: int = 0              # 1 = HALT/DROP, 0 = ALLOW
+    is_stale: int = 0                 # 1 = STALE_MARKET_FEED, 0 = FRESH
     latency_ms: float = 15.0          # Current live feed latency
     max_latency_threshold_ms: float = 100.0
     epistemic_u_scaled: int = 150     # u * 1000 (0.150)
@@ -85,11 +87,13 @@ class EBPFExecutionGate:
         epistemic_u: float,
         vol_expansion: bool = True,
         kill_switch: bool = False,
+        is_stale: bool = False,
     ) -> None:
         """
         Atomic synchronization of user-space risk metrics into the eBPF policy state.
         """
         self.policy.kill_switch = 1 if kill_switch else 0
+        self.policy.is_stale = 1 if is_stale else 0
         self.policy.latency_ms = float(latency_ms)
         self.policy.epistemic_u_scaled = int(round(float(epistemic_u) * 1000))
         self.policy.vol_expansion_flag = 1 if vol_expansion else 0
@@ -121,6 +125,10 @@ class EBPFExecutionGate:
             action = 'XDP_DROP'
             dropped = True
             reason = 'EBPF_KERNEL_KILLSWITCH_ACTIVE'
+        elif p.is_stale == 1:
+            action = 'XDP_DROP'
+            dropped = True
+            reason = 'STALE_MARKET_FEED'
         elif p.latency_ms > p.max_latency_threshold_ms:
             action = 'XDP_DROP'
             dropped = True
@@ -154,6 +162,7 @@ class EBPFExecutionGate:
             reason=reason,
             policy_snapshot={
                 'kill_switch': bool(p.kill_switch),
+                'is_stale': bool(p.is_stale),
                 'latency_ms': p.latency_ms,
                 'epistemic_u': p.epistemic_u_scaled / 1000.0,
                 'vol_expansion': bool(p.vol_expansion_flag),
@@ -180,6 +189,7 @@ class EBPFExecutionGate:
             'current_latency_us_avg': round(avg_ns / 1000.0, 4),
             'active_policy': {
                 'kill_switch': bool(self.policy.kill_switch),
+                'is_stale': bool(self.policy.is_stale),
                 'latency_ms': self.policy.latency_ms,
                 'epistemic_u': self.policy.epistemic_u_scaled / 1000.0,
                 'vol_expansion': bool(self.policy.vol_expansion_flag),

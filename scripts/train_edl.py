@@ -128,7 +128,7 @@ def main():
     args = parser.parse_args()
 
     symbols = args.symbols or DEFAULT_SYMBOLS
-    weights_path = os.path.join(PROJECT_ROOT, "models", "edl_weights.npz")
+    weights_path = os.path.join(PROJECT_ROOT, "models", "_archive_3class", "edl_weights.npz")
 
     logger.info("=" * 60)
     logger.info("TrustLedger EDL Regime Classifier — Training")

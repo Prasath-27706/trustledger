@@ -1,7 +1,8 @@
 """
-Layer 0 — Execution Gate & Network Packet Invalidation Manager
-Implementation of the hardware execution refusal gate coupling Meta-Cognitive Guardian
-self-awareness metrics (M_t) to outbound network packet transmission and order socket dispatch.
+Layer 0 — User-Space Pre-Dispatch Execution Gate
+Couples Meta-Cognitive Guardian self-awareness checks (`M_t` and hard rules)
+to outbound order dispatch callbacks (`send_fn`), raising
+`ExecutionRefusalPacketException` before any socket/broker write on refusal.
 """
 from typing import Callable, Any, Optional
 from layer2_validation.guardian import MetaCognitiveGuardian, MarketFeedHealth, GuardianDecision
@@ -22,7 +23,10 @@ class ExecutionGate:
     Couples Meta-Cognitive Guardian self-awareness hull (M_t) to order submission callbacks (send_fn).
     """
     def __init__(self, guardian: MetaCognitiveGuardian | None = None) -> None:
-        self.guardian = guardian or MetaCognitiveGuardian()
+        # Dispatch gates must share the snapshot authority's threshold
+        # (engine/mechanism_pipeline.py: max_epistemic_uncertainty=0.60) so an
+        # approved snapshot is never re-refused on threshold alone.
+        self.guardian = guardian or MetaCognitiveGuardian(max_epistemic_uncertainty=0.60)
 
     def inspect_and_dispatch(
         self,
